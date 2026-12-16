@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test \"lib/**/*.test.mjs\"",
+    "test:database": "npm --prefix supabase/tests/database run test:pool-match-controls"
   },
   "dependencies": {
     "next": "^16.5.2",
@@ -16,6 +18,8 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.9.0"
+    "supabase": "3.6.0",
+    "typescript": "^5.9.0",
+    "vercel": "69.2.0"
   }
 }

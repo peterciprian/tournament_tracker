@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tournament-timer-production-release
+  queue: max
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Check out pushed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            supabase/tests/database/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm ci --prefix supabase/tests/database
+      - name: Run application tests
+        run: npm test
+      - name: Run database assertions
+        run: npm run test:database
+      - name: Build without production configuration
+        run: npm run build
+      - name: Verify release configuration
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_HISTORY_RECONCILED_REF: ${{ vars.SUPABASE_HISTORY_RECONCILED_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          for name in SUPABASE_PROJECT_REF SUPABASE_HISTORY_RECONCILED_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing release configuration: $name"
+              exit 1
+            fi
+          done
+          if [ "$SUPABASE_PROJECT_REF" != "$SUPABASE_HISTORY_RECONCILED_REF" ]; then
+            echo "::error::Migration history reconciliation has not been acknowledged for this project."
+            exit 1
+          fi
+      - name: Build Vercel production artifact
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npm exec -- vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npm exec -- vercel build --prod --token="$VERCEL_TOKEN"
+      - name: Ensure commit is still main before migrations
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          current_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$current_sha" != "$RELEASE_SHA" ]; then
+            echo "::error::Release commit is no longer the main branch tip."
+            exit 1
+          fi
+      - name: Apply pending migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          npm exec -- supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          npm exec -- supabase db push --remote --skip-vault --yes
+      - name: Ensure commit is still main before deployment
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          current_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$current_sha" != "$RELEASE_SHA" ]; then
+            echo "::error::Main changed after migration; review database compatibility before retrying."
+            exit 1
+          fi
+      - name: Deploy checked artifact to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npm exec -- vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"

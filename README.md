@@ -4,7 +4,7 @@ This is an early public tournament workspace and shared-match prototype. It now 
 
 ## Run locally
 
-Requirements: Node.js 20.9 or later and npm.
+Requirements: Node.js 24.15.0 and npm (the versions used for release tests).
 
 1. Create a **separate development Supabase project** with no real participant data. Do not use a production/event project for setup or experimentation.
 2. Apply these six SQL migrations, in this exact filename order:
@@ -28,7 +28,7 @@ Requirements: Node.js 20.9 or later and npm.
 4. Run:
 
    ```sh
-   npm install
+   npm ci
    npm run dev
    ```
 
@@ -36,7 +36,11 @@ Requirements: Node.js 20.9 or later and npm.
 
 The workspace lets you create/edit categories and participants, register participants in categories, and create/open matches. Names may be duplicated; one participant can enter multiple categories but only once per category.
 
-`npm run build` checks a production build; `npm start` serves that build locally. The repository has no Supabase CLI dependency or migration script. For a repeatable/local CLI workflow, follow the current [Supabase migration documentation](https://supabase.com/docs/guides/local-development/database-migrations), and test migrations before applying to any shared project.
+`npm run build` checks a production build; `npm start` serves that build locally. `npm test` runs the application tests. For the existing local database assertions, run `npm ci --prefix supabase/tests/database` followed by `npm run test:database`; this uses an in-memory PGlite database, not a hosted project.
+
+## Release pipeline
+
+Pushes to `main` run the application tests, database assertions, a Next.js build and a Vercel production build before pending Supabase migrations and deployment. Releases are serialized and require explicit reconciliation of the target's migration history, credentials, and Vercel configuration. **Do not enable it against an existing database until following the complete [release setup and reconciliation instructions](docs/security-and-operations.md#4-deployment-and-release-operations)**; a manually applied migration may not be recorded in Supabase's history. Disconnect Vercel's Git integration to prevent automatic deployments bypassing these gates. A pipeline is not event-readiness or a no-data-loss guarantee.
 
 ## What works today
 
@@ -67,7 +71,7 @@ Do not expose real participant or other personal data and do not use this protot
 
 ## Validation status
 
-Database assertion scripts exist at [`supabase/tests/database/shared_match_operations.test.sql`](supabase/tests/database/shared_match_operations.test.sql) and [`supabase/tests/database/tournament_workspace.test.sql`](supabase/tests/database/tournament_workspace.test.sql). Their presence is not evidence that they have passed against a hosted/real Supabase project; they do not establish end-to-end coverage of all six migrations and new workflows.
+The locked PGlite harness applies all migrations and runs five SQL assertion scripts in [`supabase/tests/database`](supabase/tests/database). Its results are not evidence of hosted Supabase or browser end-to-end correctness.
 
 Real Supabase migration/RPC behavior, browser end-to-end behavior, and concurrent multi-session behavior have not been verified unless each is personally verified in the environment used to assess this repository. A local build or source review alone does not establish real-service correctness, browser behavior, or concurrency readiness.
 
