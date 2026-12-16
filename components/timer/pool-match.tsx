@@ -182,7 +182,8 @@ export default function PoolResult({ pool, match, disabled, onLock, onRefresh }:
     <p>Pool revision {pool.poolRevisionVersion}{pool.needsReview ? " · Schedule needs review: pool setup or registrations changed. This match was not rewritten." : ""}</p>
     <p>A: {pool.nameA} · B: {pool.nameB}</p>
     {pool.match.result ? <>
-      <p>Current result v{pool.match.result.version}: {pool.match.result.scoreA}–{pool.match.result.scoreB} · {pool.match.result.outcome ?? "outcome not recorded"}</p>
+      <p>Recorded result v{pool.match.result.version}: {pool.match.result.scoreA}–{pool.match.result.scoreB} · {pool.match.result.outcome ?? "outcome not recorded"}</p>
+      <p>The live scoreboard, timer and cards remain editable. Changes to them do not change the recorded result or qualifier snapshot. Explicitly correct the result below to change it; corrections may require qualifier and bracket review.</p>
       <details><summary>Result history ({pool.match.resultHistory.length})</summary><ol>{pool.match.resultHistory.map((result) =>
         <li key={result.version}>v{result.version}: {result.scoreA}–{result.scoreB} · {result.outcome ?? "outcome not recorded"} · {result.committedAt}{result.reason && ` · ${result.reason}`}</li>)}</ol></details>
       <form onSubmit={(event) => {
@@ -201,7 +202,7 @@ export default function PoolResult({ pool, match, disabled, onLock, onRefresh }:
         <button type="submit" className={styles.secondaryButton} disabled={disabled || !!pending || sending || !outcome}>Correct result</button>
       </form>
     </> : <>
-      <p>Judge: confirm the current scoreboard and explicitly select the outcome. No outcome is inferred from the score. The clock does not finish the match automatically.</p>
+      <p>Judge: confirm the current scoreboard and explicitly select the outcome. No outcome is inferred from the score. The clock does not finish the match automatically, and completing the match does not stop the clock.</p>
       <label>Outcome <select required value={outcome} onChange={(event) => setOutcome(event.target.value as Outcome | "")}>
         <option value="">Select explicitly</option><option value="A">A wins</option><option value="B">B wins</option><option value="none">No winner</option>
       </select></label>{" "}

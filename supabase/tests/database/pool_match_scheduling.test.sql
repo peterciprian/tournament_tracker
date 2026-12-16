@@ -27,6 +27,8 @@ declare
   later_match_id uuid;
   operation_id uuid;
   pair_count integer;
+  timer_snapshot jsonb;
+  match_snapshot jsonb;
 begin
   t := (public.create_tournament('30000000-0000-0000-0000-000000000001', 'Schedule')#>>'{tournament,id}')::uuid;
   insert into pool_schedule_test_ids values (t, null);
@@ -111,6 +113,8 @@ begin
   perform pg_temp.check_result(public.apply_match_command(match_id,
     '30000000-0000-0000-0000-000000000017', 0, 'start', '{}'::jsonb)->>'status' = 'ok',
     'scheduled match timer can start');
+  update match_private.matches set started_at = clock_timestamp() - interval '61 seconds' where id = match_id;
+  timer_snapshot := public.read_match(match_id)->'match';
   r := public.complete_scheduled_match(scheduled_match_id,
     '30000000-0000-0000-0000-000000000012', 1,
     '{"scoreA":0,"scoreB":0,"outcome":"A"}'::jsonb);
@@ -119,12 +123,44 @@ begin
     and r#>>'{result,scoreA}' = '0'
     and r#>>'{result,outcome}' = 'A'
     and r#>>'{completedAt}' is not null
-    and public.read_match(match_id)#>>'{match,running}' = 'false',
-    'match completion persists initial result and stops timer');
+    and r#>>'{matchVersion}' = '2'
+    and public.read_match(match_id)#>>'{match,running}' = 'true'
+    and public.read_match(match_id)#>>'{match,startedAt}' = timer_snapshot->>'startedAt'
+    and public.read_match(match_id)#>>'{match,remainingMs}' = timer_snapshot->>'remainingMs',
+    'completion appends the explicit result without changing the running timer');
+  perform pg_temp.check_result(public.read_category_pool_schedule(t, c)#>>'{schedule,matches,1,matchVersion}' = '0'
+    and public.read_category_pool_schedule(t, c)#>>'{schedule,matches,1,completedAt}' is null
+    and public.read_category_pool_schedule(t, c)#>'{schedule,matches,1,result}' = 'null'::jsonb,
+    'completing one match does not automate changes to another match');
+  r := public.apply_match_command(match_id,
+    '30000000-0000-0000-0000-000000000019', 2, 'score',
+    '{"fencer":"A","delta":1}'::jsonb);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and r#>>'{match,version}' = '3'
+    and r#>>'{match,scoreA}' = '1'
+    and public.read_category_pool_schedule(t, c)#>>'{schedule,matches,0,result,scoreA}' = '0',
+    'completed match score remains editable and is separate from the recorded result');
   perform pg_temp.check_result(public.apply_match_command(match_id,
     '30000000-0000-0000-0000-000000000019', 2, 'score',
-    '{"fencer":"A","delta":1}'::jsonb)->>'status' = 'invalid',
-    'commands reject completed matches without leaking trigger exceptions');
+    '{"fencer":"A","delta":1}'::jsonb)#>>'{match,version}' = '3'
+    and public.apply_match_command(match_id,
+      '30000000-0000-0000-0000-000000000019', 2, 'score',
+      '{"fencer":"A","delta":-1}'::jsonb)->>'status' = 'idempotency_conflict',
+    'completed-match command retry is idempotent and changed retries conflict');
+  r := public.apply_match_command(match_id,
+    '30000000-0000-0000-0000-000000000026', 3, 'card',
+    '{"fencer":"B","color":"Yellow"}'::jsonb);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and jsonb_array_length(r#>'{match,cards}') = 1
+    and r#>>'{match,version}' = '4',
+    'completed match cards remain editable');
+  r := public.apply_match_command(match_id,
+    '30000000-0000-0000-0000-000000000036', 4, 'pause', '{}'::jsonb);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and r#>>'{match,running}' = 'false'
+    and (r#>>'{match,remainingMs}')::bigint < 0
+    and r#>>'{match,version}' = '5',
+    'completed match timer runs below zero and remains controllable');
   perform pg_temp.check_result(public.complete_scheduled_match(scheduled_match_id,
     '30000000-0000-0000-0000-000000000012', 1,
     '{"scoreA":0,"scoreB":0,"outcome":"A"}'::jsonb)->>'status' = 'ok',
@@ -134,6 +170,10 @@ begin
     '{"scoreA":0,"scoreB":0,"outcome":"B"}'::jsonb)->>'status' =
       'idempotency_conflict',
     'changed completion retry conflicts');
+  perform pg_temp.check_result(public.complete_scheduled_match(scheduled_match_id,
+    '30000000-0000-0000-0000-000000000037', 5,
+    '{"scoreA":1,"scoreB":0,"outcome":"A"}'::jsonb)->>'status' = 'conflict',
+    'a completed match cannot append another initial result under a new operation');
   perform pg_temp.check_result(public.complete_scheduled_match(scheduled_match_id,
     '30000000-0000-0000-0000-000000000013', 1,
     '{"scoreA":0.5,"scoreB":0,"outcome":"none"}'::jsonb)->>'status' = 'invalid',
@@ -160,6 +200,7 @@ begin
     '30000000-0000-0000-0000-000000000015', 1,
     '{"scoreA":1,"scoreB":0,"outcome":"B"}'::jsonb, 'New correction')->>'status' = 'conflict',
     'stale result revision conflicts');
+  match_snapshot := public.read_match(match_id)->'match';
   r := public.correct_scheduled_match_result(scheduled_match_id,
     '30000000-0000-0000-0000-000000000020', 2,
     '{"scoreA":1,"scoreB":0,"outcome":"B"}'::jsonb, null);
@@ -177,6 +218,8 @@ begin
     and r#>>'{resultHistory,2,outcome}' = 'B'
     and jsonb_array_length(r->'resultHistory') = 3,
     'score and explicit outcome are appended together without inferring one from the other');
+  perform pg_temp.check_result(public.read_match(match_id)->'match' = match_snapshot,
+    'result correction does not change match timer, score, cards, or match version');
   perform pg_temp.check_result(public.read_category_pool_schedule(t, c)#>>'{schedule,matches,0,result,version}' = '3'
     and public.read_category_pool_schedule(t, c)#>>'{schedule,matches,0,result,outcome}' = 'B'
     and jsonb_array_length(public.read_category_pool_schedule(t, c)#>'{schedule,matches,0,resultHistory}') = 3,
@@ -189,11 +232,32 @@ begin
     and public.read_scheduled_pool_match(match_id)#>>'{scheduledMatch,result,outcome}' = 'B',
     'direct match-ID read returns linked names and current result');
   perform pg_temp.check_result(public.read_scheduled_pool_match(match_id)#>>'{context,match,id}' = scheduled_match_id::text
-    and public.read_scheduled_pool_match(match_id)#>>'{context,match,matchVersion}' = '2'
+    and public.read_scheduled_pool_match(match_id)#>>'{context,match,matchVersion}' = '5'
     and public.read_scheduled_pool_match(match_id)#>>'{context,match,completedAt}' is not null
     and public.read_scheduled_pool_match(match_id)#>>'{context,match,result,outcome}' = 'B'
     and public.read_scheduled_pool_match(match_id)#>>'{context,nameA}' = 'One',
     'timer context matches the client contract');
+  r := public.apply_match_command(match_id,
+    '30000000-0000-0000-0000-000000000031', 5, 'reset', '{}'::jsonb);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and r#>>'{match,remainingMs}' = '60000'
+    and r#>>'{match,running}' = 'false'
+    and r#>>'{match,version}' = '6',
+    'completed match reset remains available');
+  r := public.apply_match_command(match_id,
+    '30000000-0000-0000-0000-000000000035', 6, 'start', '{}'::jsonb);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and r#>>'{match,running}' = 'true'
+    and r#>>'{match,version}' = '7',
+    'completed match timer can start again');
+  match_snapshot := public.read_match(match_id)->'match';
+  r := public.correct_scheduled_match_result(scheduled_match_id,
+    '30000000-0000-0000-0000-000000000038', 3,
+    '{"scoreA":2,"scoreB":0,"outcome":"A"}'::jsonb, 'Correction while running');
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and public.read_match(match_id)->'match' = match_snapshot
+    and public.read_match(match_id)#>>'{match,running}' = 'true',
+    'explicit result correction leaves the running timer and live match unchanged');
   r := public.save_category_pools(t, c, '30000000-0000-0000-0000-000000000021',
     1, true, 'count', 1, jsonb_build_array(jsonb_build_array(p1::text, p2::text, p3::text)), true);
   perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '2',
@@ -211,8 +275,8 @@ begin
     and public.read_scheduled_pool_match(later_match_id)#>>'{match,remainingMs}' = '2147483647000',
     'positive integer duration boundary converts safely to milliseconds');
   perform pg_temp.check_result(public.read_scheduled_pool_match(match_id)#>>'{scheduledMatch,schedule,version}' = '1'
-    and public.read_scheduled_pool_match(match_id)#>>'{scheduledMatch,result,outcome}' = 'B'
-    and jsonb_array_length(public.read_scheduled_pool_match(match_id)#>'{scheduledMatch,resultHistory}') = 3,
+    and public.read_scheduled_pool_match(match_id)#>>'{scheduledMatch,result,outcome}' = 'A'
+    and jsonb_array_length(public.read_scheduled_pool_match(match_id)#>'{scheduledMatch,resultHistory}') = 4,
     'match-ID read resolves historical schedule independently of current schedule');
   perform pg_temp.check_result(public.read_scheduled_pool_match(match_id)#>>'{context,needsReview}' = 'true',
     'historical match is marked for review after a pool edit');
@@ -220,15 +284,25 @@ begin
   r := public.save_category_pools(t, c, '30000000-0000-0000-0000-000000000024',
     2, false, 'count', 2, jsonb_build_array(
       jsonb_build_array(p1::text), jsonb_build_array(p2::text, p3::text)), true);
-  perform pg_temp.check_result(r->>'status' = 'ok', 'singleton-containing revision saved');
+  perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '3',
+    'singleton pools can be finalized');
   r := public.schedule_category_pool_matches(t, c, '30000000-0000-0000-0000-000000000025', 3, 2, 60);
+  perform pg_temp.check_result(r->>'status' = 'ok' and jsonb_array_length(r#>'{schedule,matches}') = 1,
+    'singleton pools create no match while other pairs are scheduled');
+  r := public.complete_scheduled_match((r#>>'{schedule,matches,0,id}')::uuid,
+    '30000000-0000-0000-0000-000000000033', 0,
+    '{"scoreA":0,"scoreB":0,"outcome":"none"}'::jsonb);
   perform pg_temp.check_result(r->>'status' = 'ok'
-    and jsonb_array_length(r#>'{schedule,matches}') = 1,
-    'singleton generates no bout and the other pair meets once');
-  r := public.save_category_pools(t, c, '30000000-0000-0000-0000-000000000026',
-    3, false, 'count', 3, jsonb_build_array(
-      jsonb_build_array(p1::text), jsonb_build_array(p2::text), jsonb_build_array(p3::text)), true);
-  perform pg_temp.check_result(r->>'status' = 'ok', 'all-singleton revision saved');
+    and not match_private.category_pool_schedule_is_valid(t, c),
+    'a completed nonempty schedule still cannot advance a singleton pool');
+  perform pg_temp.check_result(public.save_category_qualifiers(t, c,
+    '30000000-0000-0000-0000-000000000034', 0, 3, 3, repeat('0', 32), '[]'::jsonb)->>'status'
+      = 'needs_review', 'singleton draw blocks qualifier saves even with all scheduled results');
+  r := public.save_category_pools(t, c, '30000000-0000-0000-0000-000000000032',
+    3, true, 'count', 1,
+    jsonb_build_array(jsonb_build_array(p1::text, p2::text, p3::text)), true);
+  perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '4',
+    'a new finalized draw can replace singleton pools');
   r := public.apply_tournament_workspace_command(t, '30000000-0000-0000-0000-000000000027', 4,
     'create_participant', jsonb_build_object('name', 'Four', 'club', 'D', 'categoryId', c));
   perform pg_temp.check_result(r->>'status' = 'ok', 'new category registration saved');
@@ -236,21 +310,22 @@ begin
     '30000000-0000-0000-0000-000000000028', 4, 3, 60)->>'status' = 'conflict',
     'scheduling rejects a revision stale against registrations');
   r := public.save_category_pools(t, c, '30000000-0000-0000-0000-000000000029',
-    4, false, 'count', 4, jsonb_build_array(jsonb_build_array(p1::text),
-      jsonb_build_array(p2::text), jsonb_build_array(p3::text),
-      jsonb_build_array(r#>>'{operation,subjectId}')), true);
-  perform pg_temp.check_result(r->>'status' = 'ok', 'updated singleton revision saved');
+    4, false, 'count', 2, jsonb_build_array(
+      jsonb_build_array(p1::text, p2::text),
+      jsonb_build_array(p3::text, (r#>>'{operation,subjectId}'))), true);
+  perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '5',
+    'updated roster can be finalized into nonsingleton pools');
   r := public.schedule_category_pool_matches(t, c, '30000000-0000-0000-0000-000000000030', 5, 3, 60);
   perform pg_temp.check_result(r->>'status' = 'ok'
-    and jsonb_array_length(r#>'{schedule,matches}') = 0,
-    'all-singleton schedule has no matches and asserts no outcome');
+    and jsonb_array_length(r#>'{schedule,matches}') = 2,
+    'every pair in the current finalized draw receives a match');
 
-  begin
-    update match_private.matches set score_a = 1 where id = match_id;
-    perform pg_temp.check_result(false, 'completed match should be immutable');
-  exception when sqlstate '55000' then
-    null;
-  end;
+  perform pg_temp.check_result(not exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgrelid = 'match_private.matches'::regclass
+      and tgname = 'completed_match_immutable'
+      and not tgisinternal
+  ), 'completed matches are not protected by an immutability trigger');
   perform pg_temp.check_result(not has_schema_privilege('anon', 'match_private', 'USAGE'),
     'private schema unavailable');
   perform pg_temp.check_result(not has_table_privilege('anon',

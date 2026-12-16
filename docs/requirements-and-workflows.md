@@ -4,9 +4,9 @@ This document states the user-facing scope and observable outcomes for the plann
 
 ## Implementation status (current)
 
-The implemented scope is public tournament/match creation, a tournament workspace, category and participant maintenance, registration, and a shared persisted timer, score, and card screen. The workspace and match UI use request/polling reads; they do not subscribe to Supabase Realtime. Implemented names are not unique, a participant may be registered in multiple categories, and a category entry is unique per participant/category pair.
+The implemented scope now includes persistent category pool revisions, pool schedule generation, scheduled pool match results and corrections, individual qualifier selection after pool completion, and separate persisted bracket drafts, in addition to public tournament/workspace and shared-match operations. Workspace, match, schedule and advancement views use request/polling reads, not Supabase Realtime. Implemented names are not unique; a participant may be registered in multiple categories; a category entry is unique per participant/category pair.
 
-Not implemented are participant deletion or withdrawal, category/registration/match deletion, pool generation or assignment, bracket creation/progression, result submission/adjudication/review, standings/rankings, and CSV export. A match belongs to a tournament only; it has no category, participant, pool, round, or bracket association. Authentication/authorization/roles and hosted/real Supabase browser/concurrency verification are not confirmed. The workflows and acceptance criteria below are product requirements/plans where not stated as implemented. See [README](../README.md) for migration and access warnings.
+The bracket is a manual draft, not executable elimination: no elimination bouts, result/progression path, standings/ranking, CSV export, or completed downstream elimination-bout review flags exist. Pool-level review flags cover stale pool/schedule/registration context and stale qualifier/draft snapshots. Deletion or withdrawal is not implemented. Outside scheduled pool matches, matches do not have category, participant, pool, round, or bracket associations. Authentication/authorization/roles and real Supabase/browser/concurrent-session verification are not confirmed. Requirements below remain plans except where expressly marked implemented. See [README](../README.md) for migration and access warnings.
 
 ## 1. Product boundary and status
 
@@ -64,6 +64,8 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 
 ### B. Configure stages and generate pools
 
+**Implemented:** for one category at a time, the organizer explicitly selects whether rematches are allowed and chooses either a maximum pool size or a requested pool count. The UI generates a deterministic balanced draft from current registrations, with best-effort club spreading, and permits manual move/swap edits. A draft can be saved or finalized as a versioned revision. It does not configure a general stage policy, score-difference recommendation, or duration at pool-setup time. Scheduling later asks for one shared duration in seconds.
+
 1. Organizer chooses a category, configures stage durations and score-difference recommendation, and explicitly chooses whether pool rematches are enabled.
 2. Organizer chooses either participants-per-pool or, if that input is absent, desired number of pools.
 3. System creates a proposed pool assignment and explains the resulting sizes and any club concentration that could not be avoided.
@@ -78,6 +80,8 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 - A user can undo or revert a draft arrangement before finalization.
 
 ### C. Complete pools, select qualifiers, and finalize an elimination layout
+
+**Implemented:** after the saved pool revision is finalized, a schedule exists, and every scheduled pool match has a completed result, the UI allows explicit selection of individual entrants from each pool. Pool counts may differ; no standings or rank is calculated or used. The selection is persisted as a versioned revision. The next step separately saves a manually arranged bracket draft with exact qualifier coverage, unresolved slots and explicit byes. An optional third-place setting records intent. This does not finalize an executable elimination draw or create/progress bouts. See [Tournament rules](tournament-rules.md) for the distinction between this implementation and the intended competition workflow.
 
 1. Complete all pool rounds and adjudicate the pool results required for selection.
 2. Organizers explicitly choose the individual fencers who advance from each pool. Counts may differ between pools (for example 6/6/5). The system does not automatically advance fencers based on rank.
@@ -98,6 +102,8 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 
 ### D. Run and view a match
 
+**Implemented for scheduled pool matches:** scheduling creates matches with a common user-entered duration. The shared match screen provides timer/score/card operations. To complete a scheduled pool match, a user explicitly chooses A wins, B wins, or no winner and confirms the current displayed scores; outcome is not inferred. Completion may occur early or after expiry. It records a separate result and does not pause the timer or lock timer, score or card controls. Later live scoreboard edits do not change that result; only explicit result correction appends a new result version with an optional reason, leaving previous result versions in history. This is a public workflow, not judge authentication. No equivalent elimination-match completion/progression is implemented.
+
 1. Operator opens a match identified by tournament and match ID, checks category, stage, participants, ring, and current version.
 2. Operator starts/pauses/resumes the timer and records scores and card events using the same public controls available to all users.
 3. Other devices see the same persisted state through periodic polling (currently every three seconds); Supabase Realtime subscription is future scope.
@@ -111,6 +117,8 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 - A client timer is only a display; changing device clock or disconnecting does not alter authoritative elapsed time.
 - Neither recommendation changes match state, automatically starts adjudication, declares a winner, or ends the match. The running timer continues negative until explicitly controlled. No scheduled notification or automatic match-end behavior is required.
 - Result submission is atomic and idempotent: retrying the same request cannot create a second result or advance the bracket twice.
+- For the implemented pool workflow, completion records the explicit result without stopping the timer or disabling timer/score/card controls. Later live scoreboard edits do not change that result; explicit result correction appends a result revision. There is no elimination advancement to apply atomically.
+- A future upstream correction affecting a completed downstream elimination bout must not automatically rewrite that bout; it should be flagged for review. This is not implemented because no executable elimination bouts exist.
 
 ### E. Optional pool rematches
 
@@ -155,6 +163,7 @@ All users share the same public edit baseline and read the same committed calcul
 - No client-side queued score operation is silently replayed against a newer match state.
 - The current polling mechanism refreshes match state after connectivity returns; no Realtime notification stream or subscription failure state exists.
 - The client shows stale/unavailable status and disables controls until a current snapshot is available. Writes go through the server command route.
+- Pool schedules are historical snapshots of a pool revision. If pool setup/registrations change, the schedule can be marked for review but its matches are not silently rebuilt. A correction that changes the result fingerprint marks saved qualifier selection and its dependent bracket draft stale/needs review. These are pool/advancement review signals; completed downstream elimination-bout review is not implemented.
 
 ### H. Download a tournament CSV snapshot
 

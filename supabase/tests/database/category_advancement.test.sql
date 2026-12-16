@@ -32,6 +32,11 @@ declare
   schedule jsonb;
   match_row jsonb;
   first_scheduled_match uuid;
+  first_match uuid;
+  other_match uuid;
+  other_snapshot jsonb;
+  selection_snapshot jsonb;
+  draft_snapshot jsonb;
   n integer := 0;
   selections jsonb;
   incomplete_slots jsonb;
@@ -190,6 +195,28 @@ begin
     '40000000-0000-0000-0000-000000000015',1,1,complete_slots,true)->>'status' = 'conflict',
     'stale draft version conflicts');
 
+  first_match := (schedule#>>'{0,matchId}')::uuid;
+  other_match := (schedule#>>'{1,matchId}')::uuid;
+  other_snapshot := public.read_match(other_match)->'match';
+  r := public.read_category_advancement(t,c);
+  selection_snapshot := r->'selection';
+  draft_snapshot := r->'bracketDraft';
+  perform pg_temp.check_result(public.apply_match_command(first_match,
+    '40000000-0000-0000-0000-000000000030',1,'score',
+    '{"fencer":"A","delta":1}')->>'status' = 'ok', 'completed match live score can change');
+  perform pg_temp.check_result(public.apply_match_command(first_match,
+    '40000000-0000-0000-0000-000000000031',2,'card',
+    '{"fencer":"B","color":"Red"}')->>'status' = 'ok', 'completed match live cards can change');
+  perform pg_temp.check_result(public.apply_match_command(first_match,
+    '40000000-0000-0000-0000-000000000032',3,'start',
+    '{}'::jsonb)->>'status' = 'ok', 'completed match timer can run');
+  r := public.read_category_advancement(t,c);
+  perform pg_temp.check_result(r#>>'{live,resultFingerprint}' = fingerprint
+    and r->'selection' = selection_snapshot and r->'bracketDraft' = draft_snapshot
+    and r#>>'{live,needsReview}' = 'false'
+    and public.read_match(other_match)->'match' = other_snapshot,
+    'unconfirmed live edits leave qualifier snapshot, draft, and other completed match unchanged');
+
   r := public.correct_scheduled_match_result(first_scheduled_match,
     '40000000-0000-0000-0000-000000000016',1,
     '{"scoreA":0,"scoreB":1,"outcome":"B"}'::jsonb,'Verified correction');
@@ -197,13 +224,17 @@ begin
   perform pg_temp.check_result(public.save_category_qualifiers(t,c,
     '40000000-0000-0000-0000-000000000020',1,1,1,fingerprint,selections)->>'status' = 'conflict',
     'a result correction since the organizer read conflicts');
+  perform pg_temp.check_result(public.save_category_bracket_draft(t,c,
+    '40000000-0000-0000-0000-000000000028',2,1,complete_slots,true)->>'status' = 'needs_review',
+    'a result correction blocks saving a draft based on the old selection');
   r := public.read_category_advancement(t,c);
   perform pg_temp.check_result(r->>'status' = 'needs_review'
     and r#>>'{selection,stale}' = 'true'
     and r#>>'{bracketDraft,stale}' = 'true'
     and r#>>'{live,needsReview}' = 'true'
     and jsonb_array_length(r->'selectionHistory') = 1
-    and jsonb_array_length(r->'bracketDraftHistory') = 2,
+    and jsonb_array_length(r->'bracketDraftHistory') = 2
+    and public.read_match(other_match)->'match' = other_snapshot,
     'corrected latest result marks selection and its draft stale without rewriting them');
 
   fingerprint := r#>>'{live,resultFingerprint}';
@@ -223,12 +254,19 @@ begin
   r := public.save_category_pools(t,c,'40000000-0000-0000-0000-000000000017',
     1,false,'count',3,jsonb_build_array(
       jsonb_build_array(p1::text),jsonb_build_array(p2::text),jsonb_build_array(p3::text)),true);
-  perform pg_temp.check_result(r->>'status' = 'ok', 'singleton pools may be preserved as pool history');
+  perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '2',
+    'singleton groups can be finalized');
+  r := public.read_category_advancement(t,c);
+  perform pg_temp.check_result(r#>>'{selection,stale}' = 'true'
+    and r#>>'{bracketDraft,stale}' = 'true',
+    'a new draw marks the selection and bracket draft stale');
+  perform pg_temp.check_result(public.save_category_bracket_draft(t,c,
+    '40000000-0000-0000-0000-000000000029',2,2,complete_slots,true)->>'status' = 'needs_review',
+    'a new draw blocks a bracket draft based on the previous draw');
   r := public.schedule_category_pool_matches(t,c,'40000000-0000-0000-0000-000000000018',
     2,1,60);
-  perform pg_temp.check_result(r->>'status' = 'ok'
-    and jsonb_array_length(r#>'{schedule,matches}') = 0,
-    'singleton pools produce an empty schedule without inferred bouts');
+  perform pg_temp.check_result(r->>'status' = 'ok' and jsonb_array_length(r#>'{schedule,matches}') = 0,
+    'all-singleton draw creates no matches');
   perform pg_temp.check_result(public.save_category_qualifiers(t,c,
     '40000000-0000-0000-0000-000000000019',2,2,2,fingerprint,selections)->>'status' = 'needs_review',
     'advancement rejects empty/singleton pool schedules');

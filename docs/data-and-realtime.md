@@ -1,18 +1,31 @@
 # Data model, transactions, timer, and realtime correctness
 
-This document combines the **implemented tournament workspace and shared-match slice** with a broader proposed data model and consistency contract. Sections describing pools, brackets, match-result associations, results, exports, and Realtime are future design unless explicitly identified as implemented below.
+This document combines the **implemented tournament workspace, pool setup/scheduling/results, qualifier selection, bracket-draft, and shared-match slices** with a broader proposed data model and consistency contract. There is no executable elimination bracket/progression, standings/ranking, CSV export, or Realtime. Sections beyond those explicitly identified as implemented remain future design.
 
 ## Implemented shared-match slice
 
-Apply [`20261216150000_shared_match_operations.sql`](../supabase/migrations/20261216150000_shared_match_operations.sql) first, then [`20261216170000_tournament_workspace.sql`](../supabase/migrations/20261216170000_tournament_workspace.sql). If the first migration is already applied, apply only the second. The first creates `match_private.tournaments`, `matches`, `cards`, and `operations`, plus public RPC functions for creating tournaments/matches, reading a match, and applying match commands. The second adds `workspace_version`, categories, participants, category entries, and workspace history/public RPCs. Application API routes validate requests and call these RPCs using server-side Supabase configuration.
+Apply the following six migrations in filename order, applying only the unapplied suffix and never rerunning an applied migration:
+
+1. [`20261216150000_shared_match_operations.sql`](../supabase/migrations/20261216150000_shared_match_operations.sql)
+2. [`20261216170000_tournament_workspace.sql`](../supabase/migrations/20261216170000_tournament_workspace.sql)
+3. [`20261216190000_category_pools.sql`](../supabase/migrations/20261216190000_category_pools.sql)
+4. [`20261216210000_pool_match_scheduling.sql`](../supabase/migrations/20261216210000_pool_match_scheduling.sql)
+5. [`20261216230000_category_advancement.sql`](../supabase/migrations/20261216230000_category_advancement.sql)
+6. [`20261217010000_pool_match_controls_after_completion.sql`](../supabase/migrations/20261217010000_pool_match_controls_after_completion.sql)
+
+If migrations 1–2 are already applied, apply 3–6; if 1–3 are applied, apply 4–6; if 1–4 are applied, apply 5–6; if 1–5 are applied, apply only 6. If none are applied, apply all six. Never skip an earlier unapplied migration. Migration 1 creates shared tournament/match operations; 2 adds workspace records; 3 adds versioned category pool revisions; 4 adds pool schedules, scheduled matches, completion and append-only result corrections; 5 adds versioned qualifier selections and separate bracket-draft revisions; 6 permits timer, score and card commands after scheduled pool-match completion. Application API routes validate requests and call these RPCs using server-side Supabase configuration.
 
 The migrations grant anonymous execution on the public functions while revoking direct access to private schema/tables. There is no sign-in or authorization; anonymous tournament and match RPC calls are intentionally allowed.
 
-The UI supports start, pause, reset, score +/- and yellow/red/black card additions for fencers A/B. It polls a match snapshot every 3 seconds, uses a local display tick, and sends versioned/idempotent commands. The database uses a server timestamp anchor rather than per-second writes; timer expiry does not end a match and the display can go negative. Cards have no automatic effects. These functions do not create an adjudication/result lifecycle.
+The UI supports start, pause, reset, score +/- and yellow/red/black card additions for fencers A/B. It polls a match snapshot every 3 seconds, uses a local display tick, and sends versioned/idempotent commands. The database uses a server timestamp anchor rather than per-second writes; timer expiry does not end a match and the display can go negative. Cards have no automatic effects. General matches have no adjudication lifecycle; scheduled pool matches additionally have the result workflow below.
 
 No Supabase Realtime subscription is implemented; polling/request reads are the current synchronization mechanisms. Duplicate category and participant names are allowed; duplicate registration is rejected. No deletion or withdrawal command exists.
 
-The current workspace has categories, participants, category entries, matches, and workspace history, but no pool/round/bracket/result relationships. A match has only a tournament association in the database. Pools, brackets, adjudication/result review, standings, CSV export, hosted/real Supabase browser testing, and concurrent multi-session verification are not confirmed as implemented.
+**Implemented pools and results:** pool revisions persist sizing mode/value, rematch choice, participant-ID groups, finalized state and history. Saving validates exact current roster coverage, unique membership, nonempty groups, and maximum-size or requested-count constraints. Scheduling requires a current finalized revision and a duration in whole seconds; it creates distinct match records for every pair, with a second reversed-side meeting when rematches are enabled. Schedules and generated matches are immutable history. A judge completes each scheduled match by confirming the current scoreboard values and explicitly selecting an A/B/no-winner outcome; the result is recorded separately from live match state. Completion does not pause the timer or lock timer, score or card controls. Later edits to the live scoreboard do not alter the recorded result. Only an explicit correction appends a new versioned result with an optional reason.
+
+**Implemented advancement draft:** selection is blocked until every match in the valid current schedule is completed and has a result. Organizers explicitly select individual entrants per pool; the selection records source pool, result fingerprint, result versions, and revision history. The subsequent bracket draft is a distinct revision. Every selected entrant must appear once; additional unresolved and explicitly byed slots are permitted. A third-place checkbox persists intent only. These rows do not create elimination matches, winner references, standings, or progression.
+
+**Stale behavior and non-implementation:** pool setup/schedule/registration divergence can trigger a schedule review signal; schedules/matches are not rewritten. If pool results change after qualifier selection, the saved selection and dependent draft are stale/need review; no automatic recalculation or reconciliation is performed. Live timer, score and card state remains editable after pool-match completion, but those edits do not rewrite the recorded result; explicit result correction appends a result version. There are no executable elimination bouts, so downstream elimination-result correction and review flags do not exist. If implemented later, an upstream correction must not automatically rewrite an already completed downstream bout; it should flag that bout/path for review. Standings/ranking, CSV export, hosted/real Supabase browser testing, and concurrent multi-session verification are not confirmed as implemented.
 
 ## 1. Identity and relational model
 
@@ -86,7 +99,9 @@ Store `running_since` and authoritative `ends_at` or equivalent remaining-durati
 
 At or after `ends_at`, expiry is a recommendation, not a match-state transition. The running timer continues negative until explicitly controlled. Display negative time with a distinct highlight and a non-color indication (for example a minus sign or “Negative time” label). Score thresholds likewise do not transition state. No scheduled notification or scheduler is required; no automatic match end or adjudication occurs.
 
-### Final result and bracket progression
+### Future: elimination result and bracket progression
+
+The transaction below is a target design, **not implemented**. Current result completion/correction applies only to scheduled pool matches; current bracket rows are manual drafts and no elimination match can be completed or advanced.
 
 One atomic transaction:
 
@@ -99,7 +114,9 @@ One atomic transaction:
 
 Any failure rolls back result and advancement together. Never display a “finalized” success until commit is confirmed.
 
-### Draw finalization and correction
+### Future: executable draw finalization and correction
+
+Current pool revisions, qualifier selections and bracket drafts are persisted, versioned and stale-checked, but the bracket is not finalized into an executable match tree. The following validation/progression contract remains future work.
 
 Pool play must be complete before elimination qualifiers are selected. Organizers save explicit individual selections per pool in a versioned selection revision; counts may differ and no rank-based automatic advancement occurs. Bracket drafting is a separate step that positions only those selected entrants. Finalizing the elimination draw atomically verifies pool completion, source-pool/category consistency, unique selections, exact inclusion of every selected entrant and no others, bracket structure, required approved policies, and the current selection/draft revisions, then freezes the revision and creates its match/slot structure. A concurrent edit against a stale selection or bracket-draft revision is rejected with a conflict; the user must inspect the current revision before reapplying or abandoning the change. Selection changes and corrections are audited. For large operations, assess transaction size before implementation; do not publish partial finalization. Correction policy after bracket finalization remains open and must not be inferred.
 
@@ -134,7 +151,9 @@ An alternative subscribe-then-snapshot sequence is acceptable only if it has equ
 
 Do not subscribe to a broad schema-wide feed for every spectator. Scope channels by tournament/match. Authentication/RLS and role-specific receive filtering are not current behavior; if introduced later, test filtered publication explicitly. Avoid using deletes as public state transitions.
 
-## 6. Derived standings, elimination places, high-score, and reproducibility
+## 6. Future: derived standings, elimination places, high-score, and reproducibility
+
+No standings, elimination-place or high-score calculation is implemented. Pool result records and qualifier selection do not imply any ranking output.
 
 These are distinct calculation types and must not be conflated:
 

@@ -155,7 +155,7 @@ export default function TimerScreen({ matchId }: { matchId: string }) {
     (pool.lookup === "scheduled" && (!pool.current || now - pool.updatedAt > 9000 ||
     !pool.context || pool.context.match.matchVersion !== snapshot?.match.version));
   const stale = lastSuccess === null || now - lastSuccess > 9000;
-  const disabled = availability !== "available" || stale || !!pending || sending || resultPending || poolUnavailable || !!pool.context?.match.completedAt;
+  const disabled = availability !== "available" || stale || !!pending || sending || resultPending || poolUnavailable;
   const resultDisabled = availability !== "available" || stale || !!pending || sending || poolUnavailable;
   const status = sending ? "Command pending" : pending || resultPending ? "Submission pending" : availability === "loading" ? "Connecting" : availability === "not_found" ? "Match not found" : availability === "unavailable" ? "Unavailable" : stale || poolUnavailable ? "Stale" : pool.context?.match.completedAt ? "Completed" : "Synced";
 
@@ -210,14 +210,14 @@ export default function TimerScreen({ matchId }: { matchId: string }) {
   }
 
   const match = snapshot?.match;
-  const scoreA = pool.context?.match.result?.scoreA ?? match?.scoreA ?? 0;
-  const scoreB = pool.context?.match.result?.scoreB ?? match?.scoreB ?? 0;
+  const scoreA = match?.scoreA ?? 0;
+  const scoreB = match?.scoreB ?? 0;
   const remainingMs = snapshot && match ? match.remainingMs - (match.running && match.startedAt ? snapshot.serverMs - Date.parse(match.startedAt) + Math.max(0, now - snapshot.midpoint) : 0) : 0;
   const retry = () => { if (pendingRef.current && !sendingRef.current) void send(pendingRef.current); };
   const connectionDetail = poolUnavailable ? "Pool match details unavailable, stale, or not in the current schedule. Controls are disabled." : availability === "unavailable" ? "The match service is unavailable." :
     availability === "not_found" ? "The match was not found." :
     availability === "available" && stale ? "The last match snapshot is stale." : "";
-  const detail = `${message ? `${message} ` : ""}${connectionDetail ? `${connectionDetail} ` : ""}${status === "Synced" ? "Updates are polled every few seconds." : "Controls are disabled until the match is current."}`;
+  const detail = `${message ? `${message} ` : ""}${connectionDetail ? `${connectionDetail} ` : ""}${!disabled ? "Updates are polled every few seconds." : "Controls are disabled until the match is current."}`;
 
   return <main className={styles.screen} ref={screenRef}>
     {match && focused ? <FocusedView remainingMs={remainingMs} running={match.running} scoreA={scoreA} scoreB={scoreB} nameA={pool.context?.nameA} nameB={pool.context?.nameB} disabled={disabled} status={status} message={detail} canRetry={!!pending && !sending} fullscreenMode={fullscreenMode} onToggle={() => command(match.running ? "pause" : "start")} onRetry={retry} onExit={exitFocused} /> : <>

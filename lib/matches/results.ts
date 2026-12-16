@@ -13,7 +13,8 @@ export function resultInput(id: unknown, body: unknown, correction: boolean) {
       !isUuid(body.operationId) || !integer(body.expectedVersion, correction ? 1 : 0) ||
       !isObject(body.result) || Object.keys(body.result).length !== 3 ||
       !integer(body.result.scoreA, 0) || !integer(body.result.scoreB, 0) ||
-      !["A", "B", "none"].includes(String(body.result.outcome))) return null;
+      typeof body.result.outcome !== "string" ||
+      !["A", "B", "none"].includes(body.result.outcome)) return null;
   if (correction && body.reason !== null && (typeof body.reason !== "string" || body.reason.includes("\0") ||
       [...body.reason].length > 2000)) return null;
   const common = { p_scheduled_match_id: id, p_operation_id: body.operationId, p_result: body.result };

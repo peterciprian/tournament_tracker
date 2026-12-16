@@ -4,7 +4,7 @@ This is a roadmap for work beyond the current implementation. A small shared-mat
 
 ## Current implementation checkpoint
 
-The repository implements tournament and match creation, tournament categories and participants, single/multiple-category registrations, edit history, a shared persisted timer/score/card screen, anonymous RPC access, versioned/idempotent commands, and polling. It does **not** implement deletion or withdrawal, pool/bracket workflows, match-category/participant associations, adjudication or result review, standings, CSV export, or Supabase Realtime subscriptions. No hosted/real Supabase browser or concurrent-session testing is confirmed. This checkpoint is partial work overlapping foundations and match operations, not a phase gate or event-readiness approval.
+The repository implements tournament and match creation, workspace maintenance and registrations, persistent category pool revisions (generation/manual edits/rematch choice), pool match schedules with per-schedule duration, explicit pool match completion and result correction, persisted individual qualifier selection after completed pool results, a separate manual bracket draft, shared timer/score/card operations, anonymous RPC access, version/idempotency checks, and polling. It does **not** implement deletion/withdrawal, executable elimination matches/progression, standings/rankings, CSV export, or Supabase Realtime. A review signal exists for stale pool/schedule/result snapshots; completed downstream elimination-bout review is not implemented. No hosted/real Supabase/browser/concurrent-session testing is confirmed. This checkpoint is partial work, not a phase gate or event-readiness approval.
 
 ## Phase 0 — Product and rules decisions
 
@@ -32,7 +32,7 @@ The repository implements tournament and match creation, tournament categories a
 
 ## Phase 2 — Foundations and identity
 
-**Future implementation scope**
+**Remaining implementation scope** (pool setup and scheduling foundations now exist)
 
 - Complete separated development/staging environments, versioned migration workflow, participant/category structures, integrity constraints, and audit conventions that do not assume individually known identities. A first match-oriented migration exists; this broader phase is not complete. Authentication, roles, access-boundary integration and RLS/grants are not MVP scope.
 - Add deterministic tests that confirm all users with access receive the same edit permissions, alongside access-boundary/RLS tests for the selected deployment model; do not add role-based authorization.
@@ -45,18 +45,18 @@ The repository implements tournament and match creation, tournament categories a
 
 **Future implementation scope**
 
-- Participant registration and duplicate review; stage/rules revision configuration; deterministic pool generation; club concentration objective and explanatory report; accessible manual pool edits.
-- Explicit qualifier selection/persistence after pool completion; accessible bracket drafting positions selected fencers separately. Validate coverage, source pool/category, uniqueness and revision concurrency. Generate a single-elimination bracket with organizer-confirmed byes and optional third place; preserve finalized revisions without restricting later edits.
-- Add change review for draft vs finalized setup.
+- Extend the current pool generator/manual move-swap UI with any approved club-concentration report and additional setup/rules revisions; current generation is deterministic and best-effort, not proven optimal.
+- Validate the current persisted qualifier-selection and bracket-draft behavior against approved accessibility and rules requirements. Current selection is explicit and gated on all scheduled pool results; current draft slots, byes and third-place intent do not create an executable bracket.
+- Add any required change review for draft vs finalized setup while preserving the already implemented pool revision history and stale-snapshot signals.
 
 **Gate:** property and acceptance tests prove exact participant coverage, legal pool sizes, deterministic reproducibility, edit accessibility, valid bracket structure, and blocked finalization for missing rules or invalid assignments. Stakeholders verify real event examples.
 
 ## Phase 4 — Match operations and realtime
 
-**Future implementation scope**
+**Remaining implementation scope** (pool result completion/correction now exists)
 
-- Complete match operations: result/adjudication state machine, time/score recommendations, explicit judge ending, shared scoreboard, Realtime, reconnect and conflict UX. A limited timer/score/card screen, negative timer, polling, and version conflicts exist; adjudication/results and Realtime do not.
-- Add event history and idempotent result + advancement transaction.
+- Implement elimination match operations and result/adjudication state machine, recommendation configuration, shared scoreboard, Realtime, reconnect and conflict UX. The current explicit judge workflow applies only to scheduled pool matches; the general timer/score/card screen, negative timer, polling and version conflicts exist.
+- Add executable bracket match creation, event history and atomic result-plus-winner-progression transactions. Current result completion/correction is pool-only and does not advance anyone.
 
 **Gate:** adversarial concurrency tests, clock-boundary tests, no-client expiry/reconnect tests, duplicate request tests, multi-device convergence tests, and judge walkthrough pass. No automatic card effects or undefined ranking rules are enabled.
 
@@ -64,7 +64,8 @@ The repository implements tournament and match creation, tournament categories a
 
 **Future implementation scope**
 
-- Compute pool standings and elimination resulting places from versioned policy using wins higher, points given higher, points received lower. Only after all pool rounds, allow organizers to explicitly select individual advancing fencers per pool; then position those selected fencers in the bracket and progress them through elimination under approved seeding rules. Support corrections and mark affected outputs/downstream matches for review.
+- Implement pool standings and elimination resulting places from an approved versioned policy using wins higher, points given higher, points received lower; the current code calculates neither. Preserve the implemented explicit individual qualifier selection and separate bracket draft, then add executable single-elimination matches/progression under approved rules.
+- Add downstream correction/review behavior. Current stale flags cover pool setup/schedule/result snapshots and dependent selection/draft only; no elimination match exists to flag as a completed downstream bout.
 - Obtain competition-authority examples first; implement no final high-score or invented elimination-place mapping until the outstanding rules are approved. Confirmed high-score precedence puts elimination participants before non-qualifiers, clear ranks first, and remaining elimination participants by wins higher, points given higher, points received lower. Preserve calculation history and status.
 - If pool rematches are enabled, create two distinct matches for every pool pair and count each valid result exactly once. Do not assume this rule defines elimination rematches or dispute replays.
 
@@ -90,9 +91,9 @@ Start with a low-consequence pilot or limited category only if organizers approv
 ## Cross-phase quality strategy
 
 - **Unit/policy tests:** pool balancing objective, ranking directions and precedence, elimination placement, blocked qualifier selection before pool completion, explicit per-pool selection including 6/6/5 with manually chosen fencers, no automatic rank advancement, duplicate/cross-pool/category/omitted-entrant rejection, accessible selection/bracket rearrangement, persisted-selection audit/revision and stale concurrent edit rejection, clear rank/non-qualifier open cases, combined-stage high-score input, pool rematch pair coverage and exactly-once counting, state transitions, timer calculations, threshold decisions, card validation, bracket/byes, and correction rules.
-- **Database integration tests:** constraints and public write integrity, transaction rollback, row-lock/version conflicts among equally permitted public users, idempotency, exact atomic advancement, migrations. Access-control and RLS tests are future-scope unless authentication/roles are later approved.
+- **Database integration tests:** constraints and public write integrity, transaction rollback, row-lock/version conflicts among equally permitted public users, idempotency, pool scheduling/result/selection/draft invariants, future atomic elimination advancement, and all six migrations. Verify judge completion does not pause the timer or lock timer/score/card commands, live scoreboard edits do not rewrite the recorded result, and explicit correction does. Access-control and RLS tests are future-scope unless authentication/roles are later approved.
 - **Realtime tests:** initial snapshot/subscription race, duplicated/out-of-order changes, missed-event recovery, reconnect, selected access-boundary filtering, and channel cleanup.
-- **End-to-end tests:** organizer setup, accessible edits, match operation from two devices, judge result, distinct valid rematch counted once, standings/elimination places/high-score status, incomplete/loading and corrected-result recalculation, progression, and correction.
+- **End-to-end tests:** organizer setup, accessible pool edit/schedule workflow, match operation, explicit pool judge completion/correction, distinct rematch scheduling, all-results qualifier gate, individual selection, separate draft slots/byes/third-place intent, and stale result handling. Future tests must cover standings/elimination places/high-score, executable progression, and completed downstream elimination review.
 - **Ranking acceptance:** pool standings and elimination places use wins descending, points given descending, points received ascending. High-score puts elimination participants ahead of non-qualifiers; a clear elimination rank takes precedence over subsequent stats; participants without clear ranks compare wins descending, points given descending, points received ascending; non-qualifiers follow with internal ordering open. Tests must not invent clear-rank semantics, non-qualifier order, or edge-case aggregation.
 - **Qualifier acceptance:** selection is blocked until every pool round is complete. Organizers explicitly select individuals from each pool, with counts allowed to differ (including 6/6/5); the system never silently advances by rank. Selection is persisted/audited as a revision distinct from bracket positioning. Validate unique selections, correct source pool/category, and exact inclusion of every selected entrant and no others in the bracket draft. Stale concurrent edits cannot overwrite a newer revision. Keyboard/non-drag controls work alongside drag-and-drop. Rank-based eligibility limits, seeding, zero qualifiers, and post-finalization changes remain open.
 - **Rematch acceptance:** with pool rematches enabled, every pair in each pool has exactly two distinct scheduled meetings, and each valid match result contributes once. Test retries and correction/void handling separately.

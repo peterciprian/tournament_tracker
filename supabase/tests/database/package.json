@@ -1,0 +1,12 @@
+{
+  "name": "tournament-timer-database-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:pool-match-controls": "node run-pool-match-controls.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgtap": "0.1.3"
+  }
+}

@@ -4,9 +4,9 @@
 
 **Product direction:** Next.js, managed Supabase, and Vercel; internet is expected at a venue; the intended event scale is 1–20 rings, 2–3 viewers per ring plus operators. The full tournament requirements remain future scope.
 
-**Implemented now:** a Next.js UI and API routes, two ordered Supabase Postgres migrations, tournament/category/participant/registration state, and shared match timer/score/card operations. The workspace supports create/edit operations and version/conflict/idempotency handling; it and the match view use polling/request reads, not Realtime. There is no authentication or authorization; anonymous tournament and match RPC use is explicitly granted. See [Data and realtime](data-and-realtime.md) and the [README setup](../README.md#run-locally). No hosted/real Supabase browser or concurrent-session testing is confirmed.
+**Implemented now:** a Next.js UI and API routes, six ordered Supabase Postgres migrations, tournament/category/participant/registration state, persistent pool revisions and schedules, pool match completion/correction, persisted individual qualifier selections, separate bracket drafts, and shared match timer/score/card operations. The workspace and these screens use polling/request reads, not Realtime. There is no authentication or authorization; anonymous RPC use is explicitly granted. See [Data and realtime](data-and-realtime.md) and the [README setup](../README.md#run-locally). No hosted/real Supabase browser or concurrent-session testing is confirmed.
 
-**Not implemented:** deletion or withdrawal, pool generation/assignment, bracket workflows, match-category/participant associations, adjudication/results/review, standings, CSV export, or Realtime subscriptions. Remaining architecture in this document is a proposal unless stated otherwise.
+**Not implemented:** deletion or withdrawal, executable elimination bouts/progression, standings/rankings, CSV export, or Realtime subscriptions. The current bracket workflow saves only manual draft slots, explicit byes and third-place intent. Pool match result handling exists, but elimination result/adjudication handling and review flags for completed downstream elimination bouts do not. Remaining architecture in this document is a proposal unless stated otherwise.
 
 **Architectural goals:** one authoritative committed state; simple recovery from missed realtime updates; no long-running timer process; auditability of outcomes; low operational burden; retain an explicit future access-control boundary without assuming roles or individually known users.
 
@@ -23,7 +23,7 @@ Browser (Next.js UI)
                  └─ authoritative tournament/match/timer/score/card state
 ```
 
-The diagram above is the implemented slice. Realtime subscriptions, result projections, and a complete tournament data model remain planned.
+The diagram above is the implemented request/polling slice. Realtime subscriptions, elimination result projections/progression, calculations, and a complete tournament data model remain planned.
 
 This is a logical design, not an instruction to expose privileged Supabase credentials to the browser. The product user decided on 2026-12-16 that all data is publicly readable/editable for now, with no authentication or authorization, no roles and all edits allowed at any time. A URL or ID is not protection. Public access means public personal data and does not establish privacy compliance. Do not use or deploy live personal data before applicable obligations are approved. Preserve validation, concurrency control and history without assuming individually known identities.
 
@@ -31,7 +31,7 @@ This is a logical design, not an instruction to expose privileged Supabase crede
 
 - **Next.js App Router UI:** organizer setup, operator controls, scoreboard view, form validation, accessible drag/drop alternatives, connection state, and rendering. Use Server Components for initial read-heavy shells where useful and Client Components only for interactive controls/subscriptions. Keep scoring commands explicit and server validated.
 - **Next.js Route Handlers / Server Actions:** request/response command boundary, schema validation, access-boundary checks as configured, idempotency handling, safe error responses, and region placement near the Supabase database. They are request-driven; not timer workers.
-- **Supabase Postgres:** source of truth for tournaments, rules revisions, participants, pool assignments, persisted qualifier selections, matches, timers, cards, results, advancement, and audit history. Constraints and transactions enforce invariants.
+- **Supabase Postgres:** source of truth for implemented tournaments, participants, pool revisions/schedules, scheduled pool matches/results, qualifier selections, bracket drafts, timers, scores, cards and relevant revision history. Constraints and transactions enforce implemented invariants. Executable elimination matches/progression, standings and calculations are future scope.
 - **Supabase Realtime:** low-latency notification channel for committed changes. Notifications are hints to refresh/apply a versioned update, not a durable event log or sole source of truth.
 - **Supabase Auth:** an optional future identity/session service; the current decision is no authentication or authorization at all. Any future identity or role design must be presented as a new decision and must not be described as present MVP behavior.
 - **Vercel:** deploy Next.js UI and request-driven handlers; configure function region near the Supabase project and verify latency. Do not depend on a request function staying alive to run a bout timer.
@@ -49,9 +49,9 @@ These are platform capability references, not a guarantee of current limits, ava
 
 **Proposed command path:** client sends a typed action with tournament ID, match ID, expected match version, unique idempotency key, and action payload. Where identity/session is configured, carry it through the access boundary; do not require a judge role or individually known identity for the score workflow. Server validates access, scope, payload, and state, then calls one transaction-safe Postgres operation. A successful response contains authoritative current state and version. Do not expose a generic “update any match column” endpoint.
 
-Commands include timer transitions, score change, card event, final result submission, result correction, pool assignment change, qualifier selection save/correction, draw finalization, and bracket advancement. Revision checks prevent stale overwrites; edits remain allowed at any time. Organizers explicitly choose rematches; when enabled, schedule two distinct matches per in-pool pair and count each valid result once. Pool size is a maximum, balanced as evenly as possible, with best-effort club separation. Complete all pool rounds before explicit individual qualifier selection; persist it separately from bracket positioning. Initially use single elimination with organizer-confirmed byes and an optional third-place match. Multiple categories and duplicate names are valid. Use atomic transactions for multi-row commands.
+Implemented commands include timer transitions, score/card changes, scheduled pool-result completion/correction, pool revision saves, pool schedule creation, qualifier-selection saves and bracket-draft saves. Version/idempotency checks reject stale or duplicate requests. Pool completion is a judge action that records an explicit separate result; it does not pause the timer or lock timer/score/card controls. Later live scoreboard edits do not change the recorded result; only an explicit result correction changes it. A pool schedule uses an explicitly saved rematch choice and a duration entered for that schedule; each pair gets one match or two reversed-side meetings. After every scheduled pool match is completed, users explicitly select individual qualifiers and separately save a bracket draft. No elimination match creation, draw execution, winner advancement, standing calculation or completed-downstream-elimination review is implemented. Multiple categories and duplicate names are valid.
 
-**Proposed query path:** load an initial versioned snapshot, then subscribe to changes for only the relevant tournament/match. Avoid broad all-table subscriptions. Pool standings, elimination resulting places, and high-score must remain distinct and reproducible from a versioned policy. Pool standings and elimination resulting places use wins higher, points given higher, then points received lower; equal standings remain tied. The high-score combines pool and elimination: fencers who reached elimination come before non-qualifiers; clear elimination ranks take precedence; elimination participants without clear ranks compare wins higher, points given higher, then points received lower; non-qualifiers follow. Clear rank, non-qualifier ordering, high-score scope and exact aggregation remain open.
+**Current query path:** read versioned snapshots through request/polling routes. The UI can report stale pool schedule context and stale qualifier/draft snapshots when their source pool/schedule/results no longer match. **Proposed future query path:** subscribe to relevant tournament/match changes rather than broad tables. Pool standings, elimination resulting places, and high-score remain distinct calculation work; none is currently computed. Pool standings and elimination resulting places use wins higher, points given higher, then points received lower; equal standings remain tied. High-score precedence and unresolved rules are described in [Tournament rules](tournament-rules.md).
 
 ### Tournament CSV snapshot
 
@@ -69,14 +69,15 @@ The high-score combines pool and elimination with the confirmed order above. Equ
 
 ## 5. Match state machine (proposed)
 
-`scheduled → ready → running ↔ paused → completed` (completion is explicitly judge-decided, including early adjudication).
+For the implemented pool workflow, the judge records completion/result separately from timer state: a match can be completed while its timer is still running, and the timer/score/card controls remain operable. The following is a proposed bout lifecycle, not a timer transition: `scheduled → ready → running ↔ paused`, with a separate judge-recorded completion/result marker.
 
 Additional controlled states: `cancelled`/`voided` and `requires_review` for explicit corrections. The rules owner must approve exact names and allowed transitions.
 
 - A match can only start from a permitted ready state.
 - Pause/resume applies only when running/paused respectively.
 - Time expiry and score threshold are recommendations only; neither changes match state or automatically starts adjudication. A running timer continues negative.
-- Adjudication may occur early or after a recommendation. All edits, including completed results, remain allowed at any time; preserve their history and resolve downstream effects without inventing restrictions.
+- Adjudication may occur early or after a recommendation. For scheduled pool matches, completion records an explicit result; timer, score and card edits remain available afterward and do not change that result. Changing the result requires an explicit correction. Preserve history.
+- A future upstream correction must not automatically rewrite an already completed downstream elimination bout; flag the affected bout/path for review when that workflow is implemented. There are no executable elimination bouts or such review flags now.
 - Completion means a user with tournament access has completed the judge workflow and the result/advancement transaction has committed; no judge-only authorization is assumed.
 - An invalid transition is rejected with a conflict response and the latest version, not coerced.
 
@@ -99,7 +100,8 @@ The stated event size is modest in users but may produce simultaneous score even
 - **Concurrent update by equally permitted users:** reject stale expected version and show latest committed state; edits are not prioritized by role.
 - **No connected client at timer expiry:** the deadline can be derived later without changing match state. No scheduled notification or scheduler is required; no automatic match end or adjudication occurs.
 - **Database/hosting outage or venue internet loss:** display unavailable state and stop claiming that edits are saved. Use paper fallback followed by reviewed reconciliation; initial release has no authoritative offline mode.
-- **Invalid/corrected result:** preserve history and mark downstream advancement for explicit review rather than silently rewriting bracket history.
+- **Pool result correction (implemented):** append a result revision; this changes the recorded result, not live timer/score/card state. Those controls remain available after completion, and later scoreboard edits do not change the recorded result. If a qualifier selection exists, a changed result fingerprint marks it and its bracket draft stale/needs review. No standings recalculation or elimination progression occurs.
+- **Completed downstream elimination review (future):** preserve completed bouts and flag affected paths rather than silently rewriting them after an upstream correction. This is not implemented because executable elimination bouts do not exist.
 
 ## 9. Architecture decision boundaries
 

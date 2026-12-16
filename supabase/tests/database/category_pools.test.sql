@@ -90,12 +90,11 @@ begin
   perform pg_temp.check_result(public.create_tournament(op, 'Different')->>'status' = 'idempotency_conflict',
     'operation IDs are global across RPCs');
 
-  -- Count mode permits manually uneven groups as long as every entrant is assigned once.
+  -- Count mode accepts an explicit pool count with complete non-singleton membership.
   r := public.save_category_pools(t, c, '20000000-0000-0000-0000-000000000011', 1,
-    false, 'count', 2, jsonb_build_array(jsonb_build_array(p1::text),
-      jsonb_build_array(p2::text, p3::text)), true);
+    false, 'count', 1, jsonb_build_array(jsonb_build_array(p1::text, p2::text, p3::text)), true);
   perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '2'
-    and r#>>'{revision,finalized}' = 'true', 'uneven count-mode pools');
+    and r#>>'{revision,finalized}' = 'true', 'count-mode pool count');
   r := public.save_category_pools(t, c, '20000000-0000-0000-0000-000000000012', 2,
     false, 'maximum', 3, jsonb_build_array(jsonb_build_array(p1::text, p2::text, p3::text)), false);
   perform pg_temp.check_result(r->>'status' = 'ok' and r#>>'{revision,version}' = '3'
@@ -168,6 +167,12 @@ begin
       ->>'status' = 'invalid', 'stale roster rejected after registration');
   perform pg_temp.check_result(public.read_category_pools(t, c)#>>'{revision,version}' = '3',
     'registration does not erase historical revision');
+  r := public.save_category_pools(t, c, '20000000-0000-0000-0000-000000000035',
+    3, false, 'count', 1,
+    jsonb_build_array(jsonb_build_array(p1::text, p2::text, p3::text, other_category_p::text)), false);
+  perform pg_temp.check_result(r->>'status' = 'ok'
+    and r#>>'{revision,version}' = '4' and r#>>'{revision,finalized}' = 'false',
+    'unfinalized draw remains editable');
   perform pg_temp.check_result(not has_schema_privilege('anon', 'match_private', 'USAGE'),
     'private schema unavailable');
   perform pg_temp.check_result(not has_table_privilege('anon', 'match_private.category_pool_revisions', 'INSERT')
