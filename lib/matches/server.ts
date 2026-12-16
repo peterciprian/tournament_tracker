@@ -6,7 +6,7 @@ export function reply(status: string, code: number) {
   return Response.json({ status }, { status: code, headers });
 }
 
-export async function readBody(request: Request): Promise<unknown> {
+export async function readBody(request: Request, limit = 4096): Promise<unknown> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return null;
   const reader = request.body?.getReader();
   if (!reader) return null;
@@ -17,7 +17,7 @@ export async function readBody(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 4096) {
+      if (bytes > limit) {
         await reader.cancel();
         return null;
       }

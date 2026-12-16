@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { postJson, requestJson } from "../timer/api";
 import { isWorkspaceSnapshot, type WorkspaceSnapshot } from "../../lib/tournaments/validation";
+import PoolSetup from "./pool-setup";
 import styles from "./workspace.module.css";
 
 type Workspace = WorkspaceSnapshot;
@@ -33,6 +34,7 @@ export default function TournamentWorkspace({ tournamentId }: { tournamentId: st
   const [initialCategory, setInitialCategory] = useState("");
   const [registrationCategory, setRegistrationCategory] = useState("");
   const [registrationParticipant, setRegistrationParticipant] = useState("");
+  const [poolCategory, setPoolCategory] = useState("");
   const [matchName, setMatchName] = useState("");
   const [duration, setDuration] = useState("180");
   const busyRef = useRef(false);
@@ -246,6 +248,13 @@ export default function TournamentWorkspace({ tournamentId }: { tournamentId: st
             </fieldset></form>
           </section>
         </div>
+        <section className={`${styles.card} ${styles.poolWorkspace}`} aria-labelledby="pools-heading">
+          <div className={styles.sectionHead}><div><p className={styles.kicker}>05 / POOL SETUP</p><h2 id="pools-heading">Category pools</h2><p>Prepare and review groups for one category at a time.</p></div></div>
+          {categories.length === 0 ? <p className={styles.empty}>Add a category and register participants before setting up pools.</p> : <>
+            <label className={styles.field}>Category<select value={poolCategory} onChange={(e) => setPoolCategory(e.target.value)}><option value="">Select a category</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.id}</option>)}</select></label>
+            {poolCategory && <PoolSetup key={poolCategory} tournamentId={tournamentId} categoryId={poolCategory} entrants={participants.filter((p) => workspace.registrations.some((r) => r.categoryId === poolCategory && r.participantId === p.id))} refreshWorkspace={load} workspaceLoading={loading} />}
+          </>}
+        </section>
       </>}
       <footer className={styles.footer}>RINGSIDE <span>·</span> Shared tournament tools</footer>
     </div>
