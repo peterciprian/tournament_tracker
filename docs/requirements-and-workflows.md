@@ -10,18 +10,20 @@ This document states the user-facing scope and observable outcomes for the plann
 - The chosen direction is Next.js + managed Supabase + Vercel. Internet access at the venue is expected.
 - Plan for 1–20 rings, multiple devices showing the same match scoreboard/timer, approximately 2–3 viewers per ring, and operators.
 - Organizers register participants with a name, club, and category; configure stage durations; create and revise pools; then select and finalize elimination after all pool rounds are complete.
-- MVP editing permissions are the same for every user who has tournament access; there are no roles and no judge-only authorization. Judges make score decisions as a workflow, not as privileged users. Authentication and public, link-based, or anonymous access are unspecified; a URL or ID is not a security boundary, so use trusted access until an unauthenticated internet deployment is secured.
+- The user decided on 2026-12-16: all data is publicly readable and editable for now, with no authentication or authorization at all. No roles exist and all edits are allowed at any time; roles may be introduced later. Judges decide as a workflow, not as privileged users. Preserve history. If an edit affects an already completed downstream match, leave that completed match unchanged and flag it for review; behavior for downstream matches that are not completed remains open. Public access means public personal data and is not privacy compliance; do not use or deploy live participant data before applicable obligations are approved.
 - A tournament has a unique identifier; each match has a unique identifier.
-- Matches end on time or when a configured score-difference threshold is met. Judges decide or edit the final score/result.
+- Time expiry and a configured score difference are recommendations only. Neither changes match state or ends the match; a judge explicitly ends it and decides the result, early or after a recommendation. A running timer continues below zero.
 - Record yellow, red, and black cards; rank pool participants and elimination places by wins higher, points given higher, then points received lower. After all pool rounds, organizers explicitly select individual advancing fencers from each pool; counts may differ by pool. They then position the selected fencers in a separate elimination-bracket draft and finalize it. Advancement is not automatically inferred from rank. The final high-score combines pool and elimination: fencers who reached elimination come before those who did not; clear elimination ranks take precedence; elimination participants without clear ranks are ranked by wins higher, points given higher, then points received lower; non-qualifiers follow. The definition of a clear rank, order among non-qualifiers, and exact aggregation in edge cases remain open.
-- Provide an option to download a CSV snapshot of the current tournament state at any time, especially at the end of the event. The snapshot covers the tournament across its categories and only fields/records approved for the requesting user; exact fields, layout, included record types, and export permissions remain open.
+- Provide on-demand CSV at any time, especially at event completion. The user recommended a consistent snapshot of approved tournament, participant, match, card and result records, with status and version and no proposed retention. Exact fields, layout, privacy, spreadsheet fidelity, limits and retention remain open.
 - If pool rematches are enabled, every pair in a pool meets twice; each valid meeting is a distinct match counted once. This does not define elimination rematches or dispute replays.
+- Organizers explicitly choose rematches; participants-per-pool is a maximum, pools are balanced as evenly as possible, and club separation is best-effort. Multiple categories and duplicate names are allowed. Equal standings remain tied. Cards have no automatic effects. Initially use single elimination with organizer-confirmed byes and an optional third-place match.
+- Target current major mobile/tablet browsers, keyboard operation and WCAG 2.2 AA at release, subject to testing. Use paper fallback and reviewed reconciliation.
 
 ### Proposed, subject to approval
 
-- One tournament contains one or more competition categories; each category has its own participants, stage configuration, pools, and bracket. Do not mix category participants in pools or bouts.
-- Provide setup, score-operation, and scoreboard workflows; they do not imply role-specific permissions. Everyone who has access can edit under the MVP baseline. Whether access requires authentication or is public, link-based, or anonymous remains open.
-- Pool setup is a draft until explicitly finalized for pool play. After all pool rounds, the organizer saves a versioned individual qualifier selection per pool, then separately drafts and finalizes bracket positions for those selected fencers. Each finalized draw is versioned; subsequent edits require an explicit correction workflow.
+- One tournament contains one or more competition categories; each category has its own entries, stage configuration, pools, and bracket. Do not mix category participants in pools or bouts.
+- Provide setup, score-operation, and scoreboard workflows without role-specific permissions; editing is public for now.
+- Pool setup is finalized for pool play. After all pool rounds, save a versioned individual qualifier selection per pool, then separately draft and finalize bracket positions. Finalized draws are versioned; later edits remain allowed and their downstream remediation is open.
 - A match scoreboard is a read projection of server-persisted match state, not the authority for results.
 - Every user-visible action has success/failure feedback, clear match/tournament identity, and a recovery path for stale data or a lost connection.
 
@@ -29,11 +31,11 @@ This document states the user-facing scope and observable outcomes for the plann
 
 | Actor | Goal | Access status |
 |---|---|---|
-| Tournament user | Create tournament, enter participants, configure stages, generate/edit pools and bracket, finalize setup, monitor progress, correct records | All users with access have the same editing permissions; authentication/access model remains open |
+| Tournament user | Create tournament, enter participants, configure stages, generate/edit pools and bracket, finalize setup, monitor progress, correct records | Public read/edit for now; no authentication, authorization or roles |
 | Judge workflow participant | Operate score/timer, record cards, adjudicate and submit or edit result | A workflow description only; not a privileged role or distinct authorization class |
-| Scoreboard display user | See current match, scores, cards as approved for display, and timer across devices | A presentation/use case, not a read-only role; anyone with tournament access has the same editing permissions. Public vs invitation-only access and displayed fields remain open |
+| Scoreboard display user | See current match, scores, cards as approved for display, and timer across devices | A presentation/use case, not a read-only role; displayed fields and privacy remain open |
 
-The same permission baseline applies to every user who has access. Authentication and public/anonymous access have not been decided. A public URL or unguessable ID does not protect an internet deployment; recommend trusted access until access is secured. Future authorization/RLS boundaries must not introduce hidden role requirements. Actor attribution may use available session/event context; do not assume every user is individually identified.
+The same public edit baseline applies to every user. A URL or ID is not protection, and the recommended private-by-default privacy posture conflicts with public editing and needs clarification. Actor attribution may use available session/event context; do not assume every user is individually identified.
 
 ## 3. Core journeys and acceptance criteria
 
@@ -47,12 +49,12 @@ The same permission baseline applies to every user who has access. Authenticatio
 
 - IDs are unique and never reused; human-readable labels are not treated as database identity.
 - Required fields are validated on both the server and in the UI. A participant cannot enter a category different from the one selected for the generated stage.
-- Duplicate-name warnings assist review but do not assume two people with the same name are identical. A deliberate duplicate resolution/identity process remains to be designed.
+- Duplicate names are valid; warnings assist review without assuming two people are identical. A participant may enter multiple categories. Identity resolution remains to be designed.
 - An import or bulk registration feature is not in confirmed scope; if later added, it must preview and validate before committing.
 
 ### B. Configure stages and generate pools
 
-1. Organizer chooses a category and configures stage durations and score-difference end condition.
+1. Organizer chooses a category, configures stage durations and score-difference recommendation, and explicitly chooses whether pool rematches are enabled.
 2. Organizer chooses either participants-per-pool or, if that input is absent, desired number of pools.
 3. System creates a proposed pool assignment and explains the resulting sizes and any club concentration that could not be avoided.
 4. Organizer drags participants between pools, reviews the result, and saves a setup draft.
@@ -60,9 +62,9 @@ The same permission baseline applies to every user who has access. Authenticatio
 **Acceptance criteria**
 
 - Exactly one pool-sizing input is active for a generation operation; conflicting or invalid inputs are rejected with an actionable message.
-- Generated groups contain all eligible participants exactly once, have no empty pools, and are as balanced as possible under the selected size interpretation.
+- Generated groups contain all eligible participants exactly once, have no empty pools, and are as evenly balanced as possible. Participants-per-pool is a maximum.
 - Club distribution is an explicitly measurable best-effort objective (see [Tournament rules](tournament-rules.md)); the app never claims globally optimal separation unless that is proven for the selected algorithm.
-- Every assignment change is auditable at least through a draft revision/version; whether to preserve a full editor/action history is open.
+- Retain assignment-change history through revisions; the exact attribution and event detail remain open.
 - A user can undo or revert a draft arrangement before finalization.
 
 ### C. Complete pools, select qualifiers, and finalize an elimination layout
@@ -71,25 +73,25 @@ The same permission baseline applies to every user who has access. Authenticatio
 2. Organizers explicitly choose the individual fencers who advance from each pool. Counts may differ between pools (for example 6/6/5). The system does not automatically advance fencers based on rank.
 3. Save the selected entrants as a versioned, auditable selection. Validate pool/category membership and uniqueness; do not silently accept duplicate or cross-pool/category selections.
 4. Draft the bracket separately by positioning only the selected fencers. Validate that every selected entrant appears exactly once and that no unselected or unrelated entrant is added. Provide accessible keyboard and non-drag controls as well as drag-and-drop.
-5. Finalize the elimination bracket; its frozen selection/layout revision is used for scheduling and progression.
+5. Finalize the elimination bracket; its selection/layout revision is used for scheduling and progression. Later edits remain allowed and historical revisions are retained.
 
 **Acceptance criteria**
 
 - Selection is blocked until every pool round is complete. There is no automatic advancement by rank.
 - Selection records identify each advancing fencer and their source pool; counts may differ by pool. Do not enforce an unapproved rank-eligibility restriction.
 - Duplicate selections and category/pool mismatches are rejected. The bracket draft must include each selected entrant exactly once, with no selected entrant omitted and no unselected entrant inserted.
-- Selection is persisted, versioned, and auditable separately from bracket positioning. A stale concurrent edit receives a revision conflict and cannot overwrite a newer selection; the user can inspect the committed state and reapply or abandon the change. Any post-finalization correction follows an explicit audited workflow; its permitted scope remains open.
+- Selection is persisted, versioned, and auditable separately from bracket positioning. A stale concurrent edit receives a revision conflict and can be reapplied after inspection. Edits remain allowed after finalization. If an edit affects an already completed downstream match, leave that match unchanged and flag it for review; reconciliation of downstream matches that are not completed remains open.
 - Selection and bracket-positioning controls are keyboard accessible and have non-drag alternatives, with accessible feedback for source pool, selected status, and bracket position.
 - A bracket is structurally complete: each bout has valid sides or an explicitly recorded bye; each advancing path leads to one final winner position.
 - Byes do not create phantom played matches, scores, cards, or pool results.
-- Rank-based eligibility limits, seeding/cross-pool pairing, bracket size, byes, zero qualifiers, and changes after bracket finalization remain open until approved. Pool-draw finalization and bracket finalization are distinct.
+- Single elimination is initial format; byes require organizer confirmation and a third-place match is optional. Rank eligibility, seeding, bracket sizes, zero qualifiers and downstream remediation remain open. Pool and bracket finalization are distinct.
 
 ### D. Run and view a match
 
 1. Operator opens a match identified by tournament and match ID, checks category, stage, participants, ring, and current version.
-2. Operator starts/pauses/resumes the timer and records scores and card events using authorized controls.
+2. Operator starts/pauses/resumes the timer and records scores and card events using the same public controls available to all users.
 3. Other devices subscribe to the same persisted state and display changes.
-4. At a configured match-end condition, the match enters a pending-adjudication state; a judge confirms/edits scores and records the result.
+4. Time and score may suggest ending the match, but do not change its state. A judge explicitly ends the match and records the result, either early or after a recommendation.
 5. Users with tournament access can view the result and progression; a correction uses an explicit audited process. All such users have the same editing permissions.
 
 **Acceptance criteria**
@@ -97,7 +99,7 @@ The same permission baseline applies to every user who has access. Authenticatio
 - All devices converge on the latest committed server state; stale clients cannot silently overwrite a newer score/result.
 - Countdown display is derived from server-set start/deadline values. No per-second timer ticks are written to the database.
 - A client timer is only a display; changing device clock or disconnecting does not alter authoritative elapsed time.
-- A threshold or time expiry does not invent a winner or final score. The chosen policy for remaining adjudication is explicit; proposed handling is in [Tournament rules](tournament-rules.md).
+- Neither recommendation changes match state, automatically starts adjudication, declares a winner, or ends the match. The running timer continues negative until explicitly controlled. No scheduled notification or automatic match-end behavior is required.
 - Result submission is atomic and idempotent: retrying the same request cannot create a second result or advance the bracket twice.
 
 ### E. Optional pool rematches
@@ -112,9 +114,9 @@ These are separate outputs and workflows, even though they use the same confirme
 2. **Elimination resulting places** use the same priority and directions. Do not infer how these places map to championship bracket positions or compare participants eliminated in different rounds; the exact clear-place interpretation remains open.
 3. **High-score** combines pool and elimination results. Fencers who reached elimination precede those who did not; clear elimination ranks take precedence; elimination participants without clear ranks are ordered by wins higher, points given higher, then points received lower; non-qualifiers follow. The definition of a clear rank, non-qualifier ordering, and exact aggregation in edge cases remain open. Completion/scope of final publication also remains open.
 
-Tie handling, treatment of forfeits/byes/withdrawals/voids/corrections, high-score scope, and exact aggregation in edge cases remain undecided; do not infer them. A completed valid pool rematch is included as its own result exactly once. Loading, incomplete, unadjudicated, or otherwise unresolved match data must not be presented as a completed official calculation. The UI should distinguish loading, incomplete/provisional, and approved final states. If a result is corrected or voided, affected calculations use the current valid result set; preserve prior calculation inputs for audit and mark dependent displays provisional during recalculation/review without silently rewriting bracket history.
+Equal standings remain tied. Treatment of forfeits/byes/withdrawals/voids/corrections, high-score scope, and aggregation remain undecided. Obtain competition-authority examples before implementing a final high-score or inventing elimination-place interpretation. A completed valid pool rematch is included once. Do not present unresolved data as final; preserve prior calculation inputs and mark affected displays provisional during review without silently rewriting bracket history.
 
-All users with access read the same committed calculation/version and share the same edit permissions. Authentication, public/anonymous access, privacy boundaries, and visibility beyond this common baseline remain open.
+All users share the same public edit baseline and read the same committed calculation/version. Privacy boundaries remain open.
 
 **Acceptance examples**
 
@@ -146,7 +148,7 @@ All users with access read the same committed calculation/version and share the 
 
 ### H. Download a tournament CSV snapshot
 
-1. A user with tournament access opens the tournament and activates a clearly labeled “Download CSV snapshot” control at any point in its lifecycle, including after completion. Export follows the same permission baseline as editing; authentication, public access, and privacy boundaries remain open.
+1. A user opens the tournament and activates “Download CSV snapshot” at any point, including after completion. Export follows the public editing baseline; privacy boundaries remain open.
 2. The server checks the configured access/privacy boundary and captures all included records across the tournament’s categories from one transactionally consistent view of committed database state. The file identifies its snapshot time, time-zone convention, format/schema version, record types, and each record’s status.
 3. If approved ranking/calculation data is available, the snapshot preserves whether it is provisional, incomplete, under review, or approved final. It never upgrades provisional data to official, computes a new result by guesswork, or fabricates absent results.
 4. The user receives a complete file or a clear failure message with a safe next step. No partial/truncated file is offered as a successful snapshot.
@@ -156,10 +158,10 @@ All users with access read the same committed calculation/version and share the 
 - An export taken while records are being updated is internally consistent: all included data reflects one server-side committed snapshot, not a mixture of revisions. A retry or later download may be a newer snapshot and is identified as such.
 - The export distinguishes heterogeneous records (for example category, participant, match, card, and calculation records) and their statuses instead of implying they share one lifecycle. The final record-type inventory and exact columns/layout remain open.
 - Include approved available rankings only with their actual status and scope; show missing/not-yet-calculated information as absent or explicitly incomplete according to the approved schema. Never label a provisional calculation official or infer a missing result.
-- Timestamp representation is unambiguous and includes the applicable time-zone information; a committed state and any logical timer-expiry indication are not conflated. If a timer deadline has passed but no transaction has yet persisted its transition, the snapshot represents the persisted state and must not imply that the transition was committed.
-- Only fields approved under the still-open privacy/access boundary are exported. The same access baseline applies as editing; this does not decide whether access is public or authenticated.
+- Timestamp representation is unambiguous; a passed timer deadline does not imply a committed match-state transition. A running timer may be negative.
+- Only fields approved under the still-open privacy boundary are exported. The same public access baseline applies as editing.
 - CSV encoding and escaping preserve Unicode text and valid CSV structure, including commas, quotes, and embedded line breaks. Spreadsheet formula-injection risks are mitigated and the chosen mitigation’s data-fidelity tradeoffs are documented (see [OWASP CSV Injection](https://owasp.org/www-community/attacks/CSV_Injection)).
-- Service, authorization, snapshot-consistency, and size/limit failures are visible and actionable; the client never silently treats an error or truncated transfer as a successful export.
+- Access-policy, snapshot-consistency, and size/limit failures are visible and actionable; the client never silently treats an error or truncated transfer as a successful export.
 - UI controls are keyboard operable, have an accessible name and focus indication, announce progress/success/failure accessibly, and do not rely on color alone. Generation must not block ordinary tournament operation.
 - CSV is a point-in-time data snapshot for review/analysis, not a database restore backup or a guarantee that importing it can recreate tournament state.
 
@@ -168,15 +170,16 @@ All users with access read the same committed calculation/version and share the 
 - Validate on the server: tournament/category scope, stage state, allowed transition, participant eligibility, score input bounds (to be configured), threshold configuration, card type, match version, and the configured access boundary. Input validation, concurrency control, and audit do not depend on a privileged role.
 - Database constraints protect referential integrity, uniqueness, legal enum values, nonnegative/valid values, and one result per match.
 - Do not delete finalized matches, results, card events, or participants that are referenced by competition history through ordinary UI actions. Prefer audited correction, withdrawal, or void status.
-- Setup changes after finalization must be blocked or routed through a correction flow that assesses affected matches and progression.
+- Allow setup and other edits at any time, including after finalization. Retain history; the handling of affected matches and progression remains unresolved and must not be silently invented.
 - Error messages should name the failed action, current state/version where safe, and the next step. Do not expose credentials, private participant data, or internal stack traces.
 
 ## 5. Accessibility and interaction requirements
 
-- Meet WCAG 2.2 AA as the proposed target; verify the applicable criteria against the eventual UI and test with assistive technology. This is a target, not a claim of conformance.
+- Target WCAG 2.2 AA for release on current major mobile/tablet browsers with keyboard support; verify against the eventual UI and assistive technology. This is not a claim of conformance.
 - Drag-and-drop must have equivalent keyboard controls: focusable participant and destination, move-to-pool / move-to-bracket-position actions, clear focus order, and announcements of the participant, source, destination, and updated assignment.
 - Provide non-drag alternatives such as select destination + “Move” and accessible ordering controls. Pointer movement must not be the only way to reorganize.
 - Screen readers receive explicit labels for score controls, timer state, card type, match identity, result state, and connection status. Do not rely on color alone for yellow/red/black or win/loss.
+- Negative time is visually highlighted in a distinct color and has a non-color indication, such as a visible “Negative time” label and/or a minus sign.
 - Support touch targets suitable for ringside use, visible focus, sufficient contrast, zoom/reflow, reduced motion, and confirmation/undo for consequential actions.
 - Make live announcements meaningful and restrained; avoid announcing every timer tick. Announce state transitions, score/result changes, and connection recovery.
 - Design large, glanceable ring display typography with a compact operator mode; validate at realistic viewing distances and device sizes.

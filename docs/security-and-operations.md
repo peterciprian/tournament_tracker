@@ -1,30 +1,29 @@
 # Security, privacy, and operations
 
-Security and operational controls are part of the design, not post-launch tasks. MVP permissions are universal among users who have access: everyone can edit, with no roles and no judge-only authorization. Whether users authenticate or access is public, anonymous, or link-based remains open. Do not equate an access URL/ID with protection; use trusted access until an unauthenticated internet deployment has been secured.
+Security and operational controls are part of the design, not post-launch tasks. The product user decided on 2026-12-16: all data is publicly readable/editable for now, with no authentication or authorization, no roles and all edits allowed at any time. Public access means public personal data and is not privacy compliance. Do not use or deploy live personal data before applicable obligations are approved; these product decisions are not legal approval.
 
 ## 1. Identity, authentication, and authorization
 
-**Open:** how users obtain access (authentication, public, anonymous, or link-based), what privacy and publication boundaries apply, and whether individual identities are established. The MVP has no role distinctions: every user who has access may perform the same edits, including the judge result workflow.
+**Confirmed for now:** all tournament data is publicly readable and editable. There is no authentication or authorization, no privileged judge role, no role hierarchy, and all edits are allowed at any time. Roles may be introduced later, but they do not exist in the current MVP baseline.
 
-The same permission baseline applies to all users with access. A judge’s score decision is a workflow, not a privileged role. Authentication and public/anonymous deployment are not yet specified; until access is secured, recommend trusted access only. Where authentication is later selected, preserve future authorization/RLS boundaries without adding role restrictions by assumption. Audit and command handling may retain available session/event attribution, but must not assume individually known identities. Ring assignment or a tournament/match URL is not itself proof of authorization.
+A judge’s score decision is a workflow only. A tournament/match URL or random identifier is not protection. Public access makes participant names, clubs, categories, results, cards and other stored records public personal data when real people are involved. It does not establish privacy compliance: applicable privacy approval is required before using real participant data.
 
-Enforce authorization at both layers:
+Security and integrity controls are still appropriate even without auth or roles:
 
-- Next.js trusted command handlers validate input, access boundary, state, and return safe errors. Do not require a role check for MVP edits.
-- Postgres grants and RLS protect exposed tables even if a browser bypasses the intended UI. Enable RLS on every exposed table; grants and policies are both required. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security).
-- Narrow privileged database functions to specific actions and validate caller context. If a service-role key is used server-side, treat it as RLS-bypassing: never accept client-supplied user/tournament identity as proof, validate authorization before every call, keep key server-only, and log its use. Prefer user-context/RLS-compatible operations where practical.
-- Realtime subscriptions must follow the configured access boundary and be filtered to data the subscriber may read. Test relevant anonymous/authenticated contexts and multiple tournaments once the access model is decided; RLS must not silently impose different edit permissions on users.
-
-No tournament result, card, timer, or draw mutation should be possible through a general table write available to an untrusted browser. Avoid exposing service-role secrets, database credentials, signing secrets, or auth tokens in source control, logs, URLs, browser bundles, or error responses.
+- Next.js trusted command handlers validate schemas, tournament/category scope, state, payload bounds, idempotency and match/stage versions, and return safe errors.
+- Postgres constraints and narrow transaction-safe functions protect referential integrity and prevent generic browser writes from corrupting state.
+- Use version checks, idempotency and audit history to resist stale overwrites and duplicate/retried actions.
+- Keep database credentials and any future service credentials server-only; never expose secrets in URLs, browser bundles, source control or logs.
+- Authentication, RLS, grants and authorization policies are future access-control work, not current requirements. If roles or private/public boundaries are approved later, document and test them explicitly rather than implying that they exist now.
 
 ## 2. Abuse resistance and integrity
 
 - Validate all input server-side with strict schemas, bounds, allowlisted state transitions, and relationship checks.
 - Use row locks/version checks/idempotency keys and database constraints to resist concurrent commands and retries.
-- Rate-limit authentication, tournament discovery, public reads, and writes as appropriate; establish actual thresholds after load testing and provider capability review.
+- Apply rate or abuse limits to public reads and writes as appropriate; establish thresholds after load testing and provider capability review. Do not describe these limits as authentication or role authorization.
 - Make consequential changes auditable: server timestamp, action, subject, version, result reference, and correction reason where approved; retain available session/event attribution without requiring individual identity. Protect logs from alteration.
 - Do not accept client clock timestamps or client-asserted judge identity. Server assigns authoritative time; the judge decision is a workflow field/event, not a privileged account.
-- Prevent enumeration: random unguessable IDs are not authorization. Public/link/anonymous access policy remains open; error responses should not disclose existence of private tournaments if such access boundaries are configured.
+- Random unguessable IDs are not authorization. If a future approved privacy boundary includes private tournaments, prevent their enumeration.
 - Add CSRF protections as appropriate for the chosen session/cookie pattern; review CORS, content security, secure headers, dependency updates, and secret rotation before launch.
 - Threat model result tampering, shared-device exposure, malicious input, duplicate command retries, concurrent edits, insecure access URLs, and compromised deployment credentials. Do not invent role escalation protections for roles that do not exist in the MVP.
 
@@ -34,9 +33,9 @@ Participant name, club, category, and competition record are personal data in co
 
 **Open:** applicable jurisdiction and controller/processor roles, lawful basis/notice/consent needs, public publication of names/clubs/results/cards, retention duration, deletion/correction requests, minors’ participation requirements, and cross-border hosting constraints. Obtain appropriate event-owner/legal guidance before production.
 
-Proposed controls: apply event-approved privacy boundaries to draft and contact-like information without assuming role-specific audiences; make public score views opt-in/configurable only after policy approval; avoid logging participant names unnecessarily; define retention/archive and tournament deletion behavior; provide a correction contact path. CSV download of a current tournament snapshot is confirmed for all users with tournament access, but fields, records, redaction, privacy boundaries, and any file-retention policy must be approved explicitly. Do not imply that public result publication or export is automatically lawful because the tournament is public.
+Prior guidance recommends data minimization and legal/privacy review. That remains separate from the current public-read/public-edit baseline and does not imply that private-by-default access exists. Avoid unnecessary personal data and logs; obtain legal/privacy guidance on publication, notices and retention. CSV follows the same public access baseline; fields, redaction, privacy and retention require approval. Public access does not make publication or export lawful.
 
-Treat every downloaded CSV as a disclosure/copy of personal and event data. CSV download is accessible on the same basis as tournament editing for users who have access; do not create a role-only export restriction. Apply the still-open access and privacy/field boundaries at the trusted server boundary. Prefer streaming without retaining a generated copy unless retention is approved, prevent unintended caching/sharing, use secure transport, and audit the export event without logging file contents. Include incomplete/provisional/final status accurately and exclude unapproved fields. See [Open question Q23](open-questions.md) for decisions.
+Treat every downloaded CSV as a disclosure/copy of personal and event data. It shares the public editing baseline; do not create a role-only export restriction. The user recommended approved tournament, participant, match, card and result records, status and version, and proposed no retention; exact fields, privacy, spreadsheet fidelity, limits and retention remain open. Prevent unintended caching/sharing, use secure transport, and avoid logging file contents. See [Q23](open-questions.md).
 
 CSV consumers may interpret untrusted cells as formulas. Follow [OWASP CSV Injection guidance](https://owasp.org/www-community/attacks/CSV_Injection), including its warning that Excel can strip protective quoting/escaping after save and reopen and that tab-prefix protection changes underlying data. There is no universal safe CSV transformation for all spreadsheets and machine consumers; approve supported spreadsheet targets and document the security/fidelity tradeoff. Preserve Unicode and use correct CSV quoting, but do not claim that syntax escaping alone prevents formula injection.
 
@@ -44,9 +43,9 @@ CSV consumers may interpret untrusted cells as formulas. Follow [OWASP CSV Injec
 
 - Isolate development, staging, and production Supabase projects and Vercel environments. Use least-privilege per-environment credentials.
 - Keep secrets in provider-managed environment variables; separate preview and production scope. Verify production builds never expose server-only values.
-- Apply reviewed, versioned database migrations in a controlled release, with backup and rollback plan. Test RLS, triggers/functions, and Realtime publication configuration in staging.
+- Apply reviewed, versioned database migrations in a controlled release, with backup and rollback plan. Test current database constraints/triggers/functions and Realtime publication; RLS/grants and role behavior are future-only unless later approved.
 - Pin server functions near the database region to reduce round-trip latency; verify cold-start/connection behavior and connection pooling configuration under representative load.
-- Before tournament day: freeze nonessential changes; deploy/test using a staging rehearsal; confirm HTTPS/domain and chosen access model, RLS visibility, all ring devices, clock accuracy assumptions, timer boundary tests, concurrent-edit conflict handling, result commit and correction workflow, backup status, and staff runbook.
+- Before tournament day: freeze nonessential deployment changes, not tournament edits; deploy/test using a staging rehearsal; confirm HTTPS/domain, public editing and approved privacy handling, RLS visibility, ring devices, timer tests, conflicts, correction workflow, backups and staff runbook.
 - Monitor server errors, database availability/latency, command failures/conflicts, realtime subscription failures, and event latency without logging secrets or unnecessary participant data. Define who receives alerts and a severity/escalation path.
 
 Vercel Functions documentation describes request-driven functions and regional control; do not rely on them as a continuous background timer process: [Vercel Functions](https://vercel.com/docs/functions).
@@ -59,7 +58,7 @@ Supabase documents backup availability and restore behavior by project/plan, and
 
 Run a restore drill into a separate project before a consequential event. Verify migrations, access configuration, RLS and Realtime setup, tournament IDs, results, cards, and audit records. Define a responsible person and procedure; restoring a project may entail downtime and changing environment endpoints.
 
-If venue internet, Vercel, or Supabase is unavailable, the online-first system cannot guarantee new authoritative updates. Operators should see a prominent unavailable/stale status and stop recording unacknowledged changes as official. A manual backup procedure and later reconciliation require event-owner approval. Do not promise seamless offline mode.
+If venue internet, Vercel, or Supabase is unavailable, the online-first system cannot guarantee new authoritative updates. Show unavailable/stale status and do not claim unacknowledged changes are saved. Use paper fallback followed by reviewed reconciliation; event-specific procedure and reviewers still need agreement. Do not promise seamless offline mode.
 
 ## 6. Capacity and reliability validation
 
@@ -71,15 +70,15 @@ Measure:
 - snapshot-to-visible update latency and reconnect convergence;
 - database connection/CPU/IO headroom and Realtime delivery behavior;
 - duplicate/retried commands and exact-once logical outcomes;
-- expiry handling when no clients are connected and when a client reconnects after deadline.
+- negative timer and recommendation behavior when unattended and after reconnect, without automatic match-state changes.
 - CSV snapshot completion/error rate, latency and resource use under concurrent scoring, end-of-event bursts, maximum configured volume, and proof that no limit or serialization failure yields a silently partial “successful” download.
 
 Agree numeric service/latency and export-volume targets before sign-off. “Internet available” does not guarantee venue Wi-Fi quality, provider availability, or low latency. Provide a smoke-test checklist and escalation contact for event day.
 
 ## 7. Accessibility, device safety, and operational UX
 
-Follow the accessibility target in [Requirements and workflows](requirements-and-workflows.md). Edit mode should visibly distinguish “saved,” “pending,” “stale,” and “failed”; protect against accidental double taps and wrong-match operation; display tournament/match/ring identity persistently; and make destructive/corrective actions deliberate. Shared devices should support appropriate session/device safety once authentication is specified and avoid leaving sensitive tournament views unattended.
+Target current major mobile/tablet browsers, keyboard operation and WCAG 2.2 AA at release, subject to testing. Edit mode should distinguish “saved,” “pending,” “stale,” and “failed”; protect against accidental double taps and wrong-match operation and display match identity. Avoid leaving sensitive views unattended.
 
 ## 8. Incident response and audit
 
-Maintain a runbook for suspected wrong result, unauthorized change, leaked session/key, provider outage, and incorrect draw. First preserve evidence and stop unsafe progression; do not delete records to hide an error. Revoke compromised sessions/secrets, restrict access, notify the accountable tournament owner, and use approved correction/restoration process. Legal notification duties depend on jurisdiction and need review.
+Maintain a runbook for suspected wrong result, tampering, leaked session/key, provider outage, and incorrect draw. Since the MVP has no authenticated identities or roles, attribution may be limited to available event/session context. First preserve evidence and stop unsafe progression; do not delete records to hide an error. Revoke compromised secrets, notify the accountable tournament owner, and use an approved correction/restoration process. Legal notification duties depend on jurisdiction and need review.
