@@ -238,7 +238,7 @@ export default function TournamentWorkspace({ tournamentId }: { tournamentId: st
             {(!categories.length || !participants.length) && <p className={styles.helper}>Add a category and a participant first.</p>}
           </section>
           <section className={styles.card} aria-labelledby="matches-heading">
-            <div className={styles.sectionHead}><div><p className={styles.kicker}>04 / MATCH DAY</p><h2 id="matches-heading">Matches</h2><p>Create a shared match clock.</p></div></div>
+            <div className={styles.sectionHead}><div><p className={styles.kicker}>04 / MATCH DAY</p><h2 id="matches-heading">Matches</h2><p>Create a shared match clock. For scheduled pool matches, use the links under Category pools below to access results.</p></div></div>
             {workspace.matches.length === 0 ? <p className={styles.empty}>No matches yet.</p> : <ul className={styles.list}>{workspace.matches.map((m) => <li key={m.id}><div><strong>{m.name}</strong><small>ID {m.id}</small></div><Link className={styles.textButton} href={`/matches/${encodeURIComponent(m.id)}`}>Open match <span aria-hidden="true">↗</span></Link></li>)}</ul>}
             <button type="button" className={styles.secondary} disabled={locked} onClick={() => void load()}>Refresh workspace</button>
             <form onSubmit={startMatch}><fieldset disabled={locked}><legend>New match</legend>

@@ -2,11 +2,13 @@ import { useEffect, useRef } from "react";
 import { formatTime } from "./types";
 import styles from "./focused-view.module.css";
 
-export default function FocusedView({ remainingMs, running, scoreA, scoreB, disabled, status, message, canRetry, fullscreenMode, onToggle, onRetry, onExit }: {
+export default function FocusedView({ remainingMs, running, scoreA, scoreB, disabled, status, message, canRetry, fullscreenMode, onToggle, onRetry, onExit, nameA = "Fencer A", nameB = "Fencer B" }: {
   remainingMs: number;
   running: boolean;
   scoreA: number;
   scoreB: number;
+  nameA?: string;
+  nameB?: string;
   disabled: boolean;
   status: string;
   message: string;
@@ -35,7 +37,7 @@ export default function FocusedView({ remainingMs, running, scoreA, scoreB, disa
         <p className={styles.timerCaption}>{remainingMs < 0 ? "Overtime · clock is below zero" : "Time remaining"}</p>
         <button className={styles.timerButton} type="button" disabled={disabled} onClick={onToggle}>{running ? "Pause" : "Start"}</button>
       </section>
-      <section className={styles.scores} aria-label="Match scores"><div className={`${styles.score} ${styles.scoreA}`}><h2>Fencer A</h2><output aria-label="Fencer A score">{scoreA}</output></div><div className={`${styles.score} ${styles.scoreB}`}><h2>Fencer B</h2><output aria-label="Fencer B score">{scoreB}</output></div></section>
+      <section className={styles.scores} aria-label="Match scores"><div className={`${styles.score} ${styles.scoreA}`}><h2>{nameA}{nameA !== "Fencer A" && " (A)"}</h2><output aria-label={`${nameA} score`}>{scoreA}</output></div><div className={`${styles.score} ${styles.scoreB}`}><h2>{nameB}{nameB !== "Fencer B" && " (B)"}</h2><output aria-label={`${nameB} score`}>{scoreB}</output></div></section>
       <footer className={styles.footer} aria-live="polite"><p><strong>{status}.</strong> {message}</p>{canRetry && <button className={styles.exitButton} type="button" onClick={onRetry}>Retry pending command</button>}{fullscreenMode === "fallback" && <p className={styles.fallback}>Browser fullscreen unavailable; using the page viewport.</p>}</footer>
     </div>
   </div>;

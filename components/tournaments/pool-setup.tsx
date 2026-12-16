@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { generatePools } from "../../lib/tournaments/pools";
 import { postJson, requestJson } from "../timer/api";
 import styles from "./workspace.module.css";
@@ -10,6 +11,163 @@ type Mode = "maximum" | "count";
 type Revision = { version: number; operationId: string; rematches: boolean; mode: Mode; value: number; pools: string[][]; finalized: boolean; committedAt: string };
 type Request = { operationId: string; expectedVersion: number; rematches: boolean; mode: Mode; value: number; pools: string[][]; finalized: boolean };
 type Pending = { request: Request; phase: "unknown" | "conflict" | "rejected" };
+type ScheduleRequest = { operationId: string; expectedPoolVersion: number; expectedScheduleVersion: number; durationSeconds: number };
+type SchedulePending = { request: ScheduleRequest; phase: "unknown" | "review" };
+type ScheduledMatch = { id: string; matchId: string; pool: number; bout: number; meeting: number; participantA: string; participantB: string; completedAt: string | null; result: { scoreA: number; scoreB: number } | null };
+type Schedule = { version: number; poolRevisionVersion: number; operationId: string; rematches: boolean; committedAt: string; matches: ScheduledMatch[] };
+type ScheduleHistory = { version: number; poolRevisionVersion: number; matchCount: number; committedAt: string };
+
+function scheduleResponse(data: Record<string, unknown>): { schedule: Schedule | null; history: ScheduleHistory[] } | null {
+  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const integer = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+  const match = (v: unknown) => record(v) && typeof v.id === "string" && typeof v.matchId === "string" &&
+    integer(v.pool) && integer(v.bout) && integer(v.meeting) && typeof v.participantA === "string" &&
+    typeof v.participantB === "string" && (v.completedAt === null || typeof v.completedAt === "string") &&
+    (v.result === null || (record(v.result) && integer(v.result.scoreA) && integer(v.result.scoreB)));
+  const schedule = data.schedule;
+  if (data.status !== "ok" || !(schedule === null || (record(schedule) && integer(schedule.version) &&
+      integer(schedule.poolRevisionVersion) && typeof schedule.operationId === "string" && typeof schedule.rematches === "boolean" &&
+      typeof schedule.committedAt === "string" && Array.isArray(schedule.matches) && schedule.matches.every(match))) ||
+      !Array.isArray(data.history) || !data.history.every((item) => record(item) && integer(item.version) &&
+        integer(item.poolRevisionVersion) && integer(item.matchCount) && typeof item.committedAt === "string")) return null;
+  return { schedule: schedule as Schedule | null, history: data.history as ScheduleHistory[] };
+}
+
+function PoolSchedule({ url, storageKey, revision, entrants, blocked, draftChanged, refreshPools, onPendingChange }: {
+  url: string; storageKey: string; revision: Revision | null; entrants: Entrant[]; blocked: boolean;
+  draftChanged: boolean; refreshPools: () => Promise<void>; onPendingChange: (pending: boolean) => void;
+}) {
+  const [schedule, setSchedule] = useState<Schedule | null>(null);
+  const [history, setHistory] = useState<ScheduleHistory[]>([]);
+  const [duration, setDuration] = useState("");
+  const [pending, setPending] = useState<SchedulePending | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [storageWarning, setStorageWarning] = useState(false);
+  const busyRef = useRef(false);
+
+  const savePending = useCallback((item: SchedulePending | null) => {
+    setPending(item);
+    onPendingChange(!!item);
+    try {
+      if (item) sessionStorage.setItem(storageKey, JSON.stringify(item));
+      else sessionStorage.removeItem(storageKey);
+      setStorageWarning(false);
+    } catch { setStorageWarning(!!item); }
+  }, [onPendingChange, storageKey]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await requestJson(url);
+      const result = response.ok ? scheduleResponse(response.data) : null;
+      if (!result) throw new Error("Invalid schedule response");
+      setSchedule(result.schedule);
+      setHistory(result.history);
+    } catch {
+      setError("Could not load the schedule. Check your connection and try again.");
+    } finally { setLoading(false); }
+  }, [url]);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        const item = JSON.parse(saved) as SchedulePending;
+        const r = item.request;
+        if (r && typeof r.operationId === "string" && ["unknown", "review"].includes(item.phase) &&
+            Number.isInteger(r.expectedPoolVersion) && r.expectedPoolVersion > 0 &&
+            Number.isInteger(r.expectedScheduleVersion) && r.expectedScheduleVersion >= 0 &&
+            Number.isInteger(r.durationSeconds) && r.durationSeconds > 0) {
+          setPending(item);
+          onPendingChange(true);
+          setDuration(String(r.durationSeconds));
+        }
+      }
+    } catch { /* Storage is optional. */ }
+    void load();
+  }, [load, onPendingChange, storageKey]);
+
+  async function send(item: SchedulePending) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setNotice("Submitting schedule request…");
+    try {
+      const response = await requestJson(url, postJson(item.request));
+      const result = response.ok ? scheduleResponse(response.data) : null;
+      if (result) {
+        setSchedule(result.schedule);
+        setHistory(result.history);
+        savePending(null);
+        setNotice("Schedule request accepted. The latest schedule is shown below; refresh the roster and pool setup to check for later changes.");
+        await refreshPools();
+      } else if (response.statusCode >= 400 && response.statusCode < 500) {
+        savePending({ ...item, phase: "review" });
+        setNotice(response.data.status === "already_scheduled"
+          ? "This pool revision was already scheduled. Review the latest schedule."
+          : response.data.status === "idempotency_conflict"
+            ? "This operation ID was used for a different request. Review the latest schedule before trying again."
+            : "The request was not accepted. The pool or schedule may have changed; review the latest versions before trying again.");
+        await Promise.all([load(), refreshPools()]);
+      } else {
+        setNotice("The schedule outcome is unknown. Retry the same request before making further changes.");
+      }
+    } catch {
+      setNotice("The schedule outcome is unknown. Retry the same request before making further changes.");
+    } finally { busyRef.current = false; setBusy(false); }
+  }
+
+  const seconds = Number(duration);
+  const validDuration = duration.trim() !== "" && Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 2147483647;
+  const assigned = revision?.pools.flat() ?? [];
+  const ids = new Set(entrants.map((entrant) => entrant.id));
+  const rosterChanged = !!revision && (assigned.length !== entrants.length || new Set(assigned).size !== assigned.length || assigned.some((id) => !ids.has(id)));
+  const outdated = !!schedule && (!revision || schedule.poolRevisionVersion !== revision.version || rosterChanged);
+  const canSchedule = !!revision?.finalized && !rosterChanged && !draftChanged && !blocked && !loading && !error && !busy && !pending &&
+    validDuration && schedule?.poolRevisionVersion !== revision.version;
+
+  function start() {
+    if (!canSchedule || !revision) return;
+    try {
+      const item: SchedulePending = { phase: "unknown", request: { operationId: crypto.randomUUID(), expectedPoolVersion: revision.version, expectedScheduleVersion: schedule?.version ?? 0, durationSeconds: seconds } };
+      savePending(item);
+      void send(item);
+    } catch { setNotice("Could not create an operation ID. Use a secure connection and try again."); }
+  }
+
+  const name = (id: string) => {
+    const entrant = entrants.find((entry) => entry.id === id);
+    return entrant ? `${entrant.name} (${entrant.club}, ${id})` : `Former or unavailable entrant (${id})`;
+  };
+
+  return <section className={styles.poolResults} aria-label="Pool match schedule">
+    <div className={styles.poolResultsHead}><div><p className={styles.kicker}>MATCHES</p><h3>Pool schedule</h3></div><button type="button" className={styles.secondary} disabled={loading || busy} onClick={() => { void load(); void refreshPools(); }}>Refresh schedule and pools</button></div>
+    <p className={styles.helper}>Scheduling creates matches from a finalized pool revision. Each pair meets once, or twice with sides reversed if rematches are allowed. A new finalized revision can be scheduled separately. Refresh the roster to check for registration changes.</p>
+    {loading && <p role="status">Loading schedule…</p>}
+    {error && <p className={styles.alert} role="alert">{error}</p>}
+    {storageWarning && pending && <p className={styles.alert} role="alert">Retry details could not be saved in this browser. Keep this page open until the request is resolved.</p>}
+    {(pending || notice) && <div className={styles.alert}><p role="status" aria-live="polite">{notice || (pending?.phase === "unknown" ? "A schedule request has an unknown outcome. Retry the same request." : "Review the latest schedule and pools before proceeding.")}</p>
+      {pending && !busy && <div className={styles.actions}>{pending.phase === "unknown"
+        ? <button type="button" className={styles.primary} onClick={() => void send(pending)}>Retry same request</button>
+        : <button type="button" className={styles.primary} disabled={loading || !!error || blocked} onClick={() => { savePending(null); setNotice("Review the current pool revision and schedule before making a new request."); }}>I will review these versions</button>}</div>}
+    </div>}
+    {outdated && <p className={styles.alert} role="alert"><strong>Schedule needs review.</strong> It was created from pool revision {schedule?.poolRevisionVersion}; the current pool revision or registrations have changed. Existing matches remain available.</p>}
+    {draftChanged && <p className={styles.helper}>Pool edits are not saved. Save and finalize the intended revision before scheduling.</p>}
+    {rosterChanged && <p className={styles.alert}>The saved pool revision does not match the current roster. Review and finalize updated pools before scheduling.</p>}
+    {!revision?.finalized && <p className={styles.helper}>Finalize a pool revision before scheduling matches.</p>}
+    <label className={styles.field}>Match duration (seconds)<input type="number" min="1" max="2147483647" step="1" value={duration} disabled={busy || !!pending} onChange={(event) => setDuration(event.target.value)} /></label>
+    <div className={styles.actions}><button type="button" className={styles.primary} disabled={!canSchedule} onClick={start}>Schedule matches</button></div>
+    {schedule ? <>
+      <p className={styles.helper}>Schedule v{schedule.version} · Pool revision v{schedule.poolRevisionVersion} · Rematches {schedule.rematches ? "allowed" : "not allowed"} · {schedule.matches.length} matches</p>
+      {schedule.matches.length === 0 ? <p className={styles.empty}>No pairings in this revision. Scheduling alone does not determine an outcome.</p> : <ol className={styles.list}>{schedule.matches.map((match) => <li key={match.id}><div><strong>Pool {match.pool} · Bout {match.bout}{match.meeting > 1 ? ` · Meeting ${match.meeting}` : ""}</strong><small>{name(match.participantA)} vs {name(match.participantB)}</small><small>{match.completedAt && match.result ? `Recorded result: ${match.result.scoreA}–${match.result.scoreB}` : "No recorded result"}</small></div><Link className={styles.textButton} href={`/matches/${encodeURIComponent(match.matchId)}`}>Open match ↗</Link></li>)}</ol>}
+    </> : !loading && !error && <p className={styles.empty}>No schedule yet.</p>}
+    <details className={styles.poolHistory}><summary>Schedule history ({history.length})</summary><ol>{history.map((item) => <li key={item.version}><strong>Schedule v{item.version} · Pool revision v{item.poolRevisionVersion}</strong><span>{item.matchCount} matches · {new Date(item.committedAt).toLocaleString()}</span></li>)}</ol><p className={styles.helper}>The list above shows only the latest schedule; earlier matches remain in the tournament workspace.</p></details>
+  </section>;
+}
 
 function isRevision(value: unknown): value is Revision {
   if (!value || typeof value !== "object") return false;
@@ -39,6 +197,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [storageWarning, setStorageWarning] = useState(false);
+  const [schedulePending, setSchedulePending] = useState(false);
   const busyRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
   const url = `/api/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/pools`;
@@ -75,6 +234,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
       setError("Could not load pool setup. Check your connection and try again.");
     } finally { setLoading(false); }
   }, [applyDraft, url]);
+  const refreshPools = useCallback(() => load(false), [load]);
 
   useEffect(() => {
     try {
@@ -130,7 +290,9 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
   const capacityError = mode === "maximum" && validValue && !!pools?.some((pool) => pool.length > numericValue);
   const countError = validValue && !!pools && (mode === "count" ? pools.length !== numericValue : mode === "maximum" && pools.length !== Math.ceil(assigned.length / numericValue));
   const invalidPools = !pools || pools.length === 0 || pools.some((pool) => pool.length === 0);
-  const canSave = entrants.length >= 2 && !loading && !error && !busy && !pending && !!rematches && !!mode && validValue && !stale && !capacityError && !countError && !invalidPools;
+  const canSave = entrants.length >= 2 && !loading && !error && !busy && !pending && !schedulePending && !!rematches && !!mode && validValue && !stale && !capacityError && !countError && !invalidPools;
+  const draftChanged = !!revision && (rematches !== (revision.rematches ? "yes" : "no") ||
+    mode !== revision.mode || numericValue !== revision.value || JSON.stringify(pools) !== JSON.stringify(revision.pools));
 
   function generate() {
     if (!mode || !rematches || !validValue) {
@@ -233,5 +395,8 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
       {history.length === 0 ? <p className={styles.helper}>No saved revisions yet.</p> : <ol>{history.map((item) => <li key={`${item.version}-${item.operationId}`}><strong>Version {item.version} · {item.finalized ? "Finalized" : "Draft"}</strong><span>{new Date(item.committedAt).toLocaleString()} · {item.pools.length} pools · {item.mode === "maximum" ? `maximum ${item.value}` : `${item.value} requested`} · Rematches {item.rematches ? "allowed" : "not allowed"}</span><details><summary>View assignments</summary>{item.pools.map((pool, index) => <p key={index}>Pool {index + 1}: {pool.map((id) => { const entrant = entrants.find((e) => e.id === id); return entrant ? `${entrant.name} (${entrant.club}, ${id})` : id; }).join(", ") || "Empty"}</p>)}</details></li>)}</ol>}
       <p className={styles.helper}>Names and clubs shown here reflect the current roster; the saved revision contains entrant IDs.</p>
     </details>
+    <PoolSchedule url={`${url}/schedule`} storageKey={`tournament-pool-schedule-pending:${tournamentId}:${categoryId}`}
+      revision={revision} entrants={entrants} blocked={loading || !!error || busy || !!pending || workspaceLoading}
+      draftChanged={draftChanged} refreshPools={refreshPools} onPendingChange={setSchedulePending} />
   </div>;
 }
