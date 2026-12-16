@@ -1,6 +1,10 @@
 # Proposed development roadmap
 
-This is a future plan, not an implementation request or statement that any code exists. Work starts only after the product owner approves blocking decisions in [Open questions](open-questions.md). Each phase has a gate; avoid building a broad UI atop undefined competition rules.
+This is a roadmap for work beyond the current implementation. A small shared-match slice now exists; it does not make the broader phases complete. Work beyond that slice starts only after the product owner approves blocking decisions in [Open questions](open-questions.md). Each phase has a gate; avoid building a broad UI atop undefined competition rules.
+
+## Current implementation checkpoint
+
+The repository implements tournament and match creation, a shared persisted timer/score/card screen, anonymous RPC access, versioned/idempotent commands, and 3-second polling. It does **not** implement participant registration, category/pool/bracket workflows, adjudication or result review, standings, CSV export, or Supabase Realtime subscriptions. No hosted/real Supabase end-to-end testing is confirmed. This checkpoint is partial work overlapping foundations and match operations, not a phase gate or event-readiness approval.
 
 ## Phase 0 — Product and rules decisions
 
@@ -30,7 +34,7 @@ This is a future plan, not an implementation request or statement that any code 
 
 **Future implementation scope**
 
-- Create separated development/staging environments, versioned migrations, tournament/category/participant structures, integrity constraints, and audit conventions that do not assume individually known identities. Authentication, roles, access-boundary integration and RLS/grants are not MVP scope.
+- Complete separated development/staging environments, versioned migration workflow, participant/category structures, integrity constraints, and audit conventions that do not assume individually known identities. A first match-oriented migration exists; this broader phase is not complete. Authentication, roles, access-boundary integration and RLS/grants are not MVP scope.
 - Add deterministic tests that confirm all users with access receive the same edit permissions, alongside access-boundary/RLS tests for the selected deployment model; do not add role-based authorization.
 - Implement server command validation, consistent error format, idempotency storage, and version checking.
 - Implement the server-side CSV snapshot route over one transactionally consistent committed snapshot, with status/type/version/timestamp semantics, complete-transfer failure handling, and privacy-safe response behavior. Do not select unapproved fields/record types or introduce role restrictions.
@@ -51,7 +55,7 @@ This is a future plan, not an implementation request or statement that any code 
 
 **Future implementation scope**
 
-- Match state machine, server-authoritative negative timer, score controls, cards without automatic effects, time/score recommendations with no state transition, explicit judge ending and early or later adjudication, shared scoreboard, Realtime, reconnect and conflict UX.
+- Complete match operations: result/adjudication state machine, time/score recommendations, explicit judge ending, shared scoreboard, Realtime, reconnect and conflict UX. A limited timer/score/card screen, negative timer, polling, and version conflicts exist; adjudication/results and Realtime do not.
 - Add event history and idempotent result + advancement transaction.
 
 **Gate:** adversarial concurrency tests, clock-boundary tests, no-client expiry/reconnect tests, duplicate request tests, multi-device convergence tests, and judge walkthrough pass. No automatic card effects or undefined ranking rules are enabled.

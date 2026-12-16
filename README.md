@@ -1,66 +1,67 @@
 # Tournament Manager
 
-This workspace contains a local Timer-screen UI prototype and planning documents for a HEMA tournament application. The prototype is not a production scoring system and does not provide saved or authoritative tournament state.
+This repository contains an early **shared match slice**, not just the former local timer prototype. Tournament and match records, timer state, scores, and cards persist in Supabase Postgres and are shared through the application. This is not a complete tournament-management system or an event-ready scoring service.
 
-## Run the prototype
+## Run locally
 
-Install Node.js 20.9 or later, then run:
+Requirements: Node.js 20.9 or later and npm.
 
-```sh
-npm install
-npm run dev
-```
+1. Create a **separate development Supabase project** with no real participant data. Do not use a production/event project for setup or experimentation.
+2. In that project's Dashboard, open **SQL Editor**, paste the complete contents of [`supabase/migrations/20261216150000_shared_match_operations.sql`](supabase/migrations/20261216150000_shared_match_operations.sql), and run it once. It creates a private data schema and public RPC functions; the migration explicitly grants the `anon` role access to those functions. Do not apply it to a live event database. Keep the migration file as the schema source of truth; review and test future migrations against a disposable project first.
+3. Copy `.env.example` to `.env.local` in the repository root. From the same development project's **Project Settings → API** (or Connect dialog), set:
 
-Open [http://localhost:3000](http://localhost:3000). To check a production build locally, run `npm run build` followed by `npm start`.
+   ```dotenv
+   SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
 
-The documents below describe a proposed design for organizer-managed tournaments, shared ring scoreboards and timers, pools, and elimination progression. They are a planning baseline, not implemented behavior, a finalized ruleset, or a claim that unresolved choices have been settled.
+   The code also accepts the legacy `anon` JWT key. Do not use a `sb_secret_...` or `service_role` key. The server validates the project URL and accepted low-privilege key format. These variables are server-side (not `NEXT_PUBLIC_*`); `.env.local` is ignored by git.
+4. Run:
 
-## Confirmed direction
+   ```sh
+   npm install
+   npm run dev
+   ```
 
-- **Technology direction:** Next.js, managed Supabase, and Vercel.
-- **Venue connectivity:** internet is expected at the venue; the initial product is online-first.
-- **Scale to design for:** 1–20 rings, with approximately 2–3 viewers per ring plus operators.
-- Organizers register participants by name, club, and category; configure stage durations; create and rearrange pools; then, after all pool rounds are complete, explicitly select individual fencers from each pool to advance and separately position those selected fencers in the elimination-bracket draft. Qualifier counts may differ by pool; advancement is never silently inferred from rank.
-- Matches have stable tournament and match identifiers and a shared scoreboard/timer. Time expiry and a configurable score difference are recommendations only: neither changes match state or ends a match. The judge explicitly ends it and decides the result; adjudication can occur early or after a recommendation. A running timer continues below zero, with negative time highlighted by both color and a non-color indication. No scheduled notification or automatic match end is required.
-- For now, all data is publicly readable and editable, with no authentication or authorization at all and no roles. All edits are allowed at any time. Roles may be introduced later, but do not exist now. Retain history. Editing an upstream value affects pending/scheduled or in-progress downstream matches according to a policy that remains open; if it affects an already completed downstream match, leave that completed match unchanged and flag it for review. Public access means public personal data: it does not establish privacy compliance, so do not use or deploy live participant data until applicable obligations are approved.
-- On-demand CSV is in scope under the same public editing baseline. The user recommended a consistent snapshot of approved tournament, participant, match, card and result records, with status and version and no proposed retention. Exact fields/layout, privacy, spreadsheet fidelity, limits and retention remain open.
-- Yellow, red and black cards are recorded without automatic effects. Pool standings and elimination places use wins (higher), points given (higher), then points received (lower); equal standings remain tied. High-score precedence is confirmed, but no final calculation is to be invented pending competition-authority examples.
-- Organizers explicitly choose whether pool rematches are enabled. If enabled, every pair meets twice; each valid meeting is distinct and counted once. Participants-per-pool is a maximum; pools are balanced as evenly as possible, with best-effort club separation.
-- Multiple categories and duplicate names are allowed. After all pools finish, organizers explicitly select individual advancing fencers, with potentially different counts per pool, then position them separately in the bracket. Initially use single elimination with organizer-confirmed byes and an optional third-place match.
+5. Open [http://localhost:3000](http://localhost:3000), create a tournament and match, then open/share the match URL on another device or browser to see the shared state. Keep the tournament UUID to add another match.
 
-These are product-user decisions dated 2026-12-16, not competition-authority or legal approval. See [the decision log](docs/open-questions.md) for precise unresolved issues.
+`npm run build` checks a production build; `npm start` serves that build locally. The repository has no Supabase CLI dependency or migration script. For a repeatable/local CLI workflow, follow the current [Supabase migration documentation](https://supabase.com/docs/guides/local-development/database-migrations), and test migrations before applying to any shared project.
 
-## Read the design
+## What works today
 
-1. [Requirements and workflows](docs/requirements-and-workflows.md) — actors, user journeys, validation, acceptance criteria, and accessibility.
-2. [Tournament rules and competition design](docs/tournament-rules.md) — configurable rules, pool balancing, ranking, elimination, match lifecycle, and decisions still needed.
-3. [Architecture](docs/architecture.md) — components, boundaries, technology rationale, and system behavior.
-4. [Data and realtime](docs/data-and-realtime.md) — persistent model, constraints, transactions, timer authority, concurrency, and reconnect correctness.
-5. [Security and operations](docs/security-and-operations.md) — access-control plan, privacy, deployment, backup, performance, and failure handling.
-6. [Development roadmap](docs/development-roadmap.md) — proposed future phases, tests, and phase gates; no implementation is included here.
-7. [Open questions and decision log](docs/open-questions.md) — unresolved product decisions and how to record approvals.
+- Create a named tournament and a match with a positive whole-number duration, or create a match in an existing tournament using its UUID.
+- Read the persisted match snapshot; start, pause, and reset its timer; increment/decrement either A/B score; and record yellow, red, or black cards for either fencer. Score cannot go below zero; cards have no automatic effect. Reset pauses the timer and preserves scores/cards.
+- Timer state is server-anchored and shared, without per-second database writes. The display ticks locally, continues below zero while running, and marks negative time with a minus/time label and visual emphasis. Reaching zero does not end a match or determine a result.
+- Enter a focused timer/score view. It requests browser fullscreen when available and falls back to a page-viewport view if fullscreen is unavailable or denied; Escape/Exit returns.
+- UI snapshots are polled every 3 seconds. A stale/offline view disables controls; commands use expected versions and idempotency IDs, and conflicting edits are rejected rather than silently overwritten.
 
-## Status language
+## Access and data warning
 
-- **Confirmed** means explicitly requested or supplied by the product owner.
-- **Proposed** means a practical design recommendation that still needs approval.
-- **Open** means the app must not silently choose a rule or behavior; resolve it with the product owner and, where relevant, tournament authorities before shipping that behavior.
+There is **no sign-in, authentication, authorization, or roles**. Anyone who can reach the app can create tournaments and matches, and anyone with a match link can read and edit that match's timer, score, and cards. IDs/URLs are not access control. The migration grants `anon` execution on exposed RPC functions; it does not add table access to the private data schema. Do not expose real participant or other personal data. Public access is not privacy, legal, or security approval, and this prototype must not be used to run a real event.
 
-Pool standings, elimination placements, and the post-completion high-score are distinct outcomes. The high-score combines pools and elimination, prioritizing elimination participants and clear elimination ranks, with wins/points ordering for elimination participants without clear ranks; non-qualifiers follow. Clear-rank meaning, non-qualifier ordering and aggregation remain open. Obtain authority examples before implementing a final calculation or interpreting elimination places. Results remain provisional until complete and reviewed.
+Use only a disposable development project, HTTPS for remote projects, and a publishable/legacy anon key. Never put a secret/service-role key in `.env.local`, browser code, source control, or a public environment variable. Do not assume the project is protected merely because the data tables are in a non-exposed schema: the public RPC operations are deliberately open.
 
-## Technology references
+## Not implemented
 
-The design follows the documented Next.js App Router model and uses Supabase Postgres and Realtime as managed services, with Vercel hosting request-driven Next.js routes. Authentication and authorization are not part of the current public-read/public-edit baseline; future roles and access controls remain an explicit future decision. Official references consulted:
+This slice is limited to tournament/match creation and a shared match operations screen. It does **not** implement participant registration, categories, pools, bracket creation/progression, result submission or adjudication, result review/correction, tournament standings/rankings, a tournament CSV export, or Supabase Realtime subscriptions. It has polling instead. There is no authenticated access, offline-authoritative mode, event runbook, privacy review, or deployment/event readiness. Existing broader tournament requirements and design documents describe intended or unresolved future work, not implemented features.
 
-- [Next.js App Router](https://nextjs.org/docs/app) and [Server and Client Components](https://nextjs.org/docs/app/getting-started/server-and-client-components)
-- [Supabase Postgres Changes / Realtime](https://supabase.com/docs/guides/realtime/postgres-changes), [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security), and [Database Functions](https://supabase.com/docs/guides/database/functions)
-- [Vercel Functions](https://vercel.com/docs/functions) and [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
-- [RFC 4180 — common CSV format and MIME type](https://www.rfc-editor.org/rfc/rfc4180) and [OWASP CSV Injection guidance](https://owasp.org/www-community/attacks/CSV_Injection)
+No hosted or real Supabase end-to-end testing has been confirmed. A database test script exists at [`supabase/tests/database/shared_match_operations.test.sql`](supabase/tests/database/shared_match_operations.test.sql), but its presence is not evidence that it has been run against a hosted/real Supabase project. Do not infer production readiness from a local build or source review.
 
-Provider features, limits, and terms can change. Recheck the linked documentation and the chosen project’s current configuration before implementation or procurement; no plan pricing or service-level guarantee is assumed here.
+## Design and planning documents
 
-## Prototype boundary
+- [Requirements and workflows](docs/requirements-and-workflows.md)
+- [Tournament rules](docs/tournament-rules.md)
+- [Architecture](docs/architecture.md)
+- [Data and realtime](docs/data-and-realtime.md)
+- [Security and operations](docs/security-and-operations.md)
+- [Development roadmap](docs/development-roadmap.md)
+- [Open questions and decision log](docs/open-questions.md)
 
-The Timer screen includes a focused view showing the sample countdown and scores, with a control to pause or resume the same local countdown. Select **Enter focused view** to open it; use **Exit focused view** or **Escape** to return. At zero, return to the Timer screen to reset the sample. It requests browser fullscreen when available; if fullscreen is unavailable or denied, it fills the page viewport instead.
+The planning documents include ambitions and decisions that exceed the current implementation. Their status notes distinguish implemented behavior from proposed or unresolved scope. Product decisions are not competition-authority or legal approval.
 
-The timer and scores remain local-only preview data: they are not sent or saved and are not authoritative. Do not use this prototype to run a live bout. The planned application, its deployment, and its production behavior remain subject to the product decisions and phase gates in these documents.
+## Platform references
+
+- [Next.js App Router](https://nextjs.org/docs/app)
+- [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
+- [Supabase database migrations](https://supabase.com/docs/guides/local-development/database-migrations)
+- [Supabase Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes) (not implemented)

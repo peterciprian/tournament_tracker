@@ -671,6 +671,17 @@
   outline-color: #657f70;
 }
 
+.screen button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.overtime { color: #b42318; }
+
+.actionRow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.statusMessage { overflow-wrap: anywhere; }
+.statusMessage p { line-height: 1.5; }
+
 @media (min-width: 980px) {
   .mainGrid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);

@@ -2,7 +2,11 @@
 
 ## 1. Goals and constraints
 
-**Confirmed:** Next.js, managed Supabase, Vercel; internet expected at venue; target event scale 1–20 rings, 2–3 viewers per ring plus operators. Requirements include shared multi-device scoreboards/timers, durable IDs, configurable stages, pools, elimination, judge result workflow, and card recording. All users with tournament access have the same editing permissions; no roles are defined.
+**Product direction:** Next.js, managed Supabase, and Vercel; internet is expected at a venue; the intended event scale is 1–20 rings, 2–3 viewers per ring plus operators. The full tournament requirements remain future scope.
+
+**Implemented now:** a Next.js UI and API routes, Supabase Postgres RPCs, and a persisted shared tournament/match slice supporting timer, score, and card operations. UI synchronization is 3-second polling, not Realtime. There is no authentication or authorization; anonymous RPC use is explicitly granted by the migration. See [Data and realtime](data-and-realtime.md) and the [README setup](../README.md#run-locally). No hosted/real Supabase end-to-end testing is confirmed.
+
+**Not implemented:** participant registration, category/pool/bracket workflows, adjudication/results/review, standings, CSV export, or Realtime subscriptions. Remaining architecture in this document is a proposal unless stated otherwise.
 
 **Architectural goals:** one authoritative committed state; simple recovery from missed realtime updates; no long-running timer process; auditability of outcomes; low operational burden; retain an explicit future access-control boundary without assuming roles or individually known users.
 
@@ -12,15 +16,14 @@
 
 ```text
 Browser (Next.js UI)
-  ├─ read initial snapshot via server-rendered page / authorized query
-  ├─ subscribe to scoped Supabase Realtime changes
-  └─ send commands to Next.js Route Handler / Server Action
-          ├─ validate request, current access boundary, idempotency key, expected version
-          └─ Supabase Postgres transaction / narrowly scoped DB function
-                 ├─ authoritative match and competition state
-                 ├─ immutable/audited events and result projections
-                 └─ committed changes observed by Realtime
+  ├─ poll Next.js match snapshot API (every 3 seconds)
+  └─ send commands to Next.js Route Handler
+          ├─ validate request and expected version
+          └─ Supabase Postgres RPC
+                 └─ authoritative tournament/match/timer/score/card state
 ```
+
+The diagram above is the implemented slice. Realtime subscriptions, result projections, and a complete tournament data model remain planned.
 
 This is a logical design, not an instruction to expose privileged Supabase credentials to the browser. The product user decided on 2026-12-16 that all data is publicly readable/editable for now, with no authentication or authorization, no roles and all edits allowed at any time. A URL or ID is not protection. Public access means public personal data and does not establish privacy compliance. Do not use or deploy live personal data before applicable obligations are approved. Preserve validation, concurrency control and history without assuming individually known identities.
 

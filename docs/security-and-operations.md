@@ -2,9 +2,13 @@
 
 Security and operational controls are part of the design, not post-launch tasks. The product user decided on 2026-12-16: all data is publicly readable/editable for now, with no authentication or authorization, no roles and all edits allowed at any time. Public access means public personal data and is not privacy compliance. Do not use or deploy live personal data before applicable obligations are approved; these product decisions are not legal approval.
 
+**Current implementation warning:** this repository contains a small shared-match slice, not the complete controls described below. Its SQL migration puts match data in a non-exposed schema and permits anonymous execution of its public RPC functions; API routes validate requests and use only a publishable/legacy anon key. There is no sign-in, authorization, roles, privacy approval, operational event process, or confirmed hosted/real Supabase end-to-end test. Anyone able to reach the app can create tournaments and matches, and a match link permits anyone to read and edit that match. Do not deploy with real personal data or use for a live event.
+
 ## 1. Identity, authentication, and authorization
 
-**Confirmed for now:** all tournament data is publicly readable and editable. There is no authentication or authorization, no privileged judge role, no role hierarchy, and all edits are allowed at any time. Roles may be introduced later, but they do not exist in the current MVP baseline.
+**Product decision:** tournament data is publicly readable and editable, with no authentication or authorization, no privileged judge role, and no roles. This is not a privacy or deployment approval.
+
+**Implemented slice:** public RPC functions make tournament creation, match creation, match read, and timer/score/card commands available to the anonymous Supabase role. This means these operations can be called without identifying a user; public match links are not secrets. The private tables themselves have direct grants revoked. The broader public tournament interface described in this document is not implemented.
 
 A judge’s score decision is a workflow only. A tournament/match URL or random identifier is not protection. Public access makes participant names, clubs, categories, results, cards and other stored records public personal data when real people are involved. It does not establish privacy compliance: applicable privacy approval is required before using real participant data.
 
@@ -14,7 +18,7 @@ Security and integrity controls are still appropriate even without auth or roles
 - Postgres constraints and narrow transaction-safe functions protect referential integrity and prevent generic browser writes from corrupting state.
 - Use version checks, idempotency and audit history to resist stale overwrites and duplicate/retried actions.
 - Keep database credentials and any future service credentials server-only; never expose secrets in URLs, browser bundles, source control or logs.
-- Authentication, RLS, grants and authorization policies are future access-control work, not current requirements. If roles or private/public boundaries are approved later, document and test them explicitly rather than implying that they exist now.
+- Authentication, RLS and role-based authorization are future access-control work, not current requirements. The current migration does use grants: it revokes direct table/schema access and grants anonymous execution on the specific public RPC functions. If roles or private/public boundaries are approved later, document and test them explicitly rather than implying that they exist now.
 
 ## 2. Abuse resistance and integrity
 
@@ -43,7 +47,7 @@ CSV consumers may interpret untrusted cells as formulas. Follow [OWASP CSV Injec
 
 - Isolate development, staging, and production Supabase projects and Vercel environments. Use least-privilege per-environment credentials.
 - Keep secrets in provider-managed environment variables; separate preview and production scope. Verify production builds never expose server-only values.
-- Apply reviewed, versioned database migrations in a controlled release, with backup and rollback plan. Test current database constraints/triggers/functions and Realtime publication; RLS/grants and role behavior are future-only unless later approved.
+- Apply reviewed, versioned database migrations in a controlled release, with backup and rollback plan. Test the current database constraints/functions and, if introduced, Realtime publication. The existing anonymous RPC grants are intentional; RLS and role-based access behavior are future-only unless later approved.
 - Pin server functions near the database region to reduce round-trip latency; verify cold-start/connection behavior and connection pooling configuration under representative load.
 - Before tournament day: freeze nonessential deployment changes, not tournament edits; deploy/test using a staging rehearsal; confirm HTTPS/domain, public editing and approved privacy handling, RLS visibility, ring devices, timer tests, conflicts, correction workflow, backups and staff runbook.
 - Monitor server errors, database availability/latency, command failures/conflicts, realtime subscription failures, and event latency without logging secrets or unnecessary participant data. Define who receives alerts and a severity/escalation path.

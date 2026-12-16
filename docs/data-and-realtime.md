@@ -1,6 +1,14 @@
 # Data model, transactions, timer, and realtime correctness
 
-This is a proposed persistent model and consistency contract. It is intentionally technology-neutral at the conceptual level; exact SQL types, indexes, policies, and migrations belong to a future implementation phase.
+This document combines the **implemented shared-match slice** with a broader proposed data model and consistency contract. Sections describing categories, participants, brackets, results, exports, and Realtime are future design unless explicitly identified as implemented below. The SQL currently exists only for tournament/match creation and match timer, score, and card operations.
+
+## Implemented shared-match slice
+
+The migration [`supabase/migrations/20261216150000_shared_match_operations.sql`](../supabase/migrations/20261216150000_shared_match_operations.sql) creates `match_private.tournaments`, `matches`, `cards`, and `operations`, plus public RPC functions for creating tournaments/matches, reading a match, and applying match commands. Application API routes validate requests and call these RPCs using the server-side `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The migration grants `anon`, `authenticated`, and `service_role` execution on the public functions, but revokes direct access to the private schema/tables. There is no sign-in or authorization; anonymous RPC calls are intentionally allowed.
+
+The UI supports start, pause, reset, score +/- and yellow/red/black card additions for fencers A/B. It polls a match snapshot every 3 seconds, uses a local display tick, and sends versioned/idempotent commands. The database uses a server timestamp anchor rather than per-second writes; timer expiry does not end a match and the display can go negative. Cards have no automatic effects. These functions do not create an adjudication/result lifecycle.
+
+No Supabase Realtime subscription is implemented; polling is the current synchronization mechanism. Participant registration, tournament categories/pools/brackets, adjudication and result review, standings, CSV export, and hosted/real Supabase end-to-end testing are not confirmed as implemented.
 
 ## 1. Identity and relational model
 
@@ -103,6 +111,10 @@ Edits to finalized setup remain allowed and create a new revision while preservi
 - Do not use last-write-wins for score, timer, adjudication, draw, or card commands.
 
 ## 5. Snapshot, subscription, and reconnect protocol
+
+**Current implementation:** the match screen polls `GET /api/matches/{id}` every three seconds and ticks the displayed clock locally every 250 ms. It shows connecting/stale/unavailable states and disables controls when the snapshot is stale. Commands are posted to an API route, validated, and submitted with expected version and operation ID; version conflicts require the user to review refreshed state. This is polling, not Supabase Realtime.
+
+Everything below in this section about Realtime subscriptions, subscription bootstrap, buffering, and recovery is a future design, not current behavior.
 
 Supabase Realtime Postgres Changes is a delivery mechanism, not a durable replay log. Configure scoped channels and test public subscription behavior. Authentication/RLS is not currently assumed; if private or role-specific access is introduced later, reconfigure publication and subscriber read rules and test them explicitly: [Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes).
 

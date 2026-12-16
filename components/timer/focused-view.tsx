@@ -1,109 +1,42 @@
 import { useEffect, useRef } from "react";
+import { formatTime } from "./types";
 import styles from "./focused-view.module.css";
 
-type FocusedViewProps = {
-  secondsLeft: number;
-  isRunning: boolean;
+export default function FocusedView({ remainingMs, running, scoreA, scoreB, disabled, status, message, canRetry, fullscreenMode, onToggle, onRetry, onExit }: {
+  remainingMs: number;
+  running: boolean;
   scoreA: number;
   scoreB: number;
+  disabled: boolean;
+  status: string;
+  message: string;
+  canRetry: boolean;
   fullscreenMode: "pending" | "fullscreen" | "fallback";
-  fullscreenError: string;
   onToggle: () => void;
+  onRetry: () => void;
   onExit: () => void;
-};
-
-export default function FocusedView({
-  secondsLeft,
-  isRunning,
-  scoreA,
-  scoreB,
-  fullscreenMode,
-  fullscreenError,
-  onToggle,
-  onExit,
-}: FocusedViewProps) {
+}) {
   const exitRef = useRef<HTMLButtonElement>(null);
-  const onExitRef = useRef(onExit);
-  onExitRef.current = onExit;
-
+  const exitCallback = useRef(onExit);
+  exitCallback.current = onExit;
   useEffect(() => {
     exitRef.current?.focus();
-  }, [fullscreenMode]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onExitRef.current();
-      }
-    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") exitCallback.current(); };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  const time = `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
-
-  return (
-    <div className={styles.viewport} aria-label="Focused timer and scoreboard">
-      <div className={styles.layout}>
-        <header className={styles.header}>
-          <div className={styles.identity}>
-            <span className={styles.brandMark} aria-hidden="true">R</span>
-            <div>
-              <p className={styles.overline}>RINGSIDE · DEMO</p>
-              <h1>Focused view</h1>
-            </div>
-          </div>
-          <button ref={exitRef} className={styles.exitButton} type="button" onClick={onExit}>
-            <span aria-hidden="true">↗</span> Exit focused view
-          </button>
-        </header>
-
-        <section className={styles.timer} aria-labelledby="focused-timer-heading">
-          <div className={styles.sectionLabel}>
-            <h2 id="focused-timer-heading">Sample countdown</h2>
-            <span className={styles.status}>
-              <span className={isRunning ? styles.runningDot : styles.pausedDot} aria-hidden="true" />
-              {secondsLeft === 0 ? "Reached zero" : isRunning ? "Preview running" : "Preview paused"}
-            </span>
-          </div>
-          <div className={styles.clock} role="timer" aria-label={`Sample countdown ${time}`} aria-live="off">
-            {time}
-          </div>
-          <p className={styles.timerCaption}>
-            {secondsLeft === 0
-              ? "Sample time reached zero · exit focused view to reset"
-              : "Sample time · no result is determined at zero"}
-          </p>
-          <button
-            className={styles.timerButton}
-            type="button"
-            onClick={onToggle}
-            aria-label={isRunning ? "Pause sample countdown" : "Start or resume sample countdown"}
-          >
-            {isRunning ? "Pause preview" : "Start / resume preview"}
-          </button>
-        </section>
-
-        <section className={styles.scores} aria-label="Local preview scores">
-          <div className={`${styles.score} ${styles.scoreA}`}>
-            <h2><span aria-hidden="true" /> Fencer A</h2>
-            <output aria-label="Fencer A score">{scoreA}</output>
-          </div>
-          <div className={`${styles.score} ${styles.scoreB}`}>
-            <h2><span aria-hidden="true" /> Fencer B</h2>
-            <output aria-label="Fencer B score">{scoreB}</output>
-          </div>
-        </section>
-
-        <footer className={styles.footer}>
-          <p><strong>Local-only prototype.</strong> Not sent or saved; not authoritative. Do not use for a live bout.</p>
-          {fullscreenMode === "fallback" && (
-            <p className={styles.fallback}>Browser fullscreen unavailable or denied; filling the page viewport instead.</p>
-          )}
-          {fullscreenMode === "pending" && <p>Requesting browser fullscreen…</p>}
-          {fullscreenError && <p className={styles.fallback}>{fullscreenError}</p>}
-        </footer>
-      </div>
+  const time = formatTime(remainingMs);
+  return <div className={styles.viewport} aria-label="Focused timer and scoreboard">
+    <div className={styles.layout}>
+      <header className={styles.header}><div className={styles.identity}><span className={styles.brandMark} aria-hidden="true">R</span><div><p className={styles.overline}>RINGSIDE</p><h1>Focused view</h1></div></div><button ref={exitRef} className={styles.exitButton} type="button" onClick={onExit}>Exit focused view</button></header>
+      <section className={styles.timer} aria-labelledby="focused-timer-heading">
+        <div className={styles.sectionLabel}><h2 id="focused-timer-heading">Match clock</h2><span className={styles.status}>{running ? "Running" : "Paused"}</span></div>
+        <div className={`${styles.clock} ${remainingMs < 0 ? styles.overtime : ""}`} role="timer" aria-label={`${remainingMs < 0 ? "Overtime" : "Time remaining"} ${time}`} aria-live="off">{time}</div>
+        <p className={styles.timerCaption}>{remainingMs < 0 ? "Overtime · clock is below zero" : "Time remaining"}</p>
+        <button className={styles.timerButton} type="button" disabled={disabled} onClick={onToggle}>{running ? "Pause" : "Start"}</button>
+      </section>
+      <section className={styles.scores} aria-label="Match scores"><div className={`${styles.score} ${styles.scoreA}`}><h2>Fencer A</h2><output aria-label="Fencer A score">{scoreA}</output></div><div className={`${styles.score} ${styles.scoreB}`}><h2>Fencer B</h2><output aria-label="Fencer B score">{scoreB}</output></div></section>
+      <footer className={styles.footer} aria-live="polite"><p><strong>{status}.</strong> {message}</p>{canRetry && <button className={styles.exitButton} type="button" onClick={onRetry}>Retry pending command</button>}{fullscreenMode === "fallback" && <p className={styles.fallback}>Browser fullscreen unavailable; using the page viewport.</p>}</footer>
     </div>
-  );
+  </div>;
 }

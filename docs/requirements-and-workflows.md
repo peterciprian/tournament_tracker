@@ -2,6 +2,10 @@
 
 This document states the user-facing scope and observable outcomes for the planned app. It separates confirmed requirements from proposed interaction details and unresolved policy. The rules and data mechanics are expanded in [Tournament rules](tournament-rules.md), [Architecture](architecture.md), and [Data and realtime](data-and-realtime.md).
 
+## Implementation status (current)
+
+The implemented scope is much smaller than the requirements below: public tournament/match creation and a shared persisted timer, score, and card screen. The match UI polls every three seconds; it does not subscribe to Supabase Realtime. Participant registration, categories/pools/brackets, result submission/adjudication/review, standings, CSV export, authentication/authorization, and hosted/real Supabase end-to-end testing are not confirmed as implemented. The workflows and acceptance criteria below are product requirements/plans, not claims of existing behavior. See [README](../README.md) for safe setup and access warnings.
+
 ## 1. Product boundary and status
 
 ### Confirmed
@@ -90,13 +94,13 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 
 1. Operator opens a match identified by tournament and match ID, checks category, stage, participants, ring, and current version.
 2. Operator starts/pauses/resumes the timer and records scores and card events using the same public controls available to all users.
-3. Other devices subscribe to the same persisted state and display changes.
+3. Other devices see the same persisted state through periodic polling (currently every three seconds); Supabase Realtime subscription is future scope.
 4. Time and score may suggest ending the match, but do not change its state. A judge explicitly ends the match and records the result, either early or after a recommendation.
 5. Users with tournament access can view the result and progression; a correction uses an explicit audited process. All such users have the same editing permissions.
 
 **Acceptance criteria**
 
-- All devices converge on the latest committed server state; stale clients cannot silently overwrite a newer score/result.
+- The implemented match slice polls the latest committed match state and rejects stale timer/score/card commands by version. Multi-device convergence through a Realtime subscription remains future scope.
 - Countdown display is derived from server-set start/deadline values. No per-second timer ticks are written to the database.
 - A client timer is only a display; changing device clock or disconnecting does not alter authoritative elapsed time.
 - Neither recommendation changes match state, automatically starts adjudication, declares a winner, or ends the match. The running timer continues negative until explicitly controlled. No scheduled notification or automatic match-end behavior is required.
@@ -143,8 +147,8 @@ All users share the same public edit baseline and read the same committed calcul
 **Acceptance criteria**
 
 - No client-side queued score operation is silently replayed against a newer match state.
-- Reconnect recovers from missed realtime notifications by fetching a fresh snapshot.
-- A failed realtime subscription is visible; polling/snapshot refresh may be used as a degraded mode, but writes still go through the authoritative command path.
+- The current polling mechanism refreshes match state after connectivity returns; no Realtime notification stream or subscription failure state exists.
+- The client shows stale/unavailable status and disables controls until a current snapshot is available. Writes go through the server command route.
 
 ### H. Download a tournament CSV snapshot
 

@@ -231,6 +231,9 @@
   color: #f4e3bf;
 }
 
+.overtime { color: #ff9a8f; }
+.timerButton:disabled { opacity: .5; cursor: not-allowed; }
+
 @media (max-width: 420px) {
   .layout {
     padding-right: max(12px, env(safe-area-inset-right));
