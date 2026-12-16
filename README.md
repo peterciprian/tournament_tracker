@@ -1,6 +1,19 @@
-# HEMA Tournament Manager — product and architecture notes
+# Tournament Manager
 
-This workspace currently contains **documentation only** for a planned HEMA tournament application. These documents describe a proposed design for organizer-managed tournaments, shared ring scoreboards and timers, pools, and elimination progression. They are a planning baseline—not implemented behavior, a finalized ruleset, or a claim that unresolved choices have been settled.
+This workspace contains a local Timer-screen UI prototype and planning documents for a HEMA tournament application. The prototype is not a production scoring system. It does not provide saved or authoritative tournament state. Access and timer policies remain open.
+
+## Run the prototype
+
+Install Node.js 20.9 or later, then run:
+
+```sh
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). To check a production build locally, run `npm run build` followed by `npm start`.
+
+The documents below describe a proposed design for organizer-managed tournaments, shared ring scoreboards and timers, pools, and elimination progression. They are a planning baseline, not implemented behavior, a finalized ruleset, or a claim that unresolved choices have been settled.
 
 ## Confirmed direction
 
@@ -44,6 +57,8 @@ The design follows the documented Next.js App Router model and uses Supabase Pos
 
 Provider features, limits, and terms can change. Recheck the linked documentation and the chosen project’s current configuration before implementation or procurement; no plan pricing or service-level guarantee is assumed here.
 
-## Editing boundary
+## Prototype boundary
 
-This is a documentation-only planning workspace. Application code, configuration, and deployment artifacts are intentionally out of scope until the product decisions and phase gates in these documents are approved.
+The Timer screen includes a focused view showing the sample countdown and scores, with a control to pause or resume the same local countdown. Select **Enter focused view** to open it; use **Exit focused view** or **Escape** to return. At zero, return to the Timer screen to reset the sample. It requests browser fullscreen when available; if fullscreen is unavailable or denied, it fills the page viewport instead.
+
+The timer and scores remain local-only preview data: they are not sent or saved and are not authoritative. Do not use this prototype to run a live bout. The planned application, its deployment, and its production behavior remain subject to the product decisions and phase gates in these documents.

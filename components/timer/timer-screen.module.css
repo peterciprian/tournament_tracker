@@ -1,0 +1,915 @@
+.screen {
+  --ink: #17241f;
+  --muted: #64736c;
+  --line: #dce5df;
+  --paper: #f3f6f3;
+  --card: #ffffff;
+  --green: #17684f;
+  --green-dark: #10513d;
+  --green-soft: #e8f2ed;
+  --amber: #805500;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(216, 233, 222, 0.58), transparent 35rem),
+    var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+.screen *,
+.screen *::before,
+.screen *::after {
+  box-sizing: border-box;
+}
+
+.identityBar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  padding: 14px max(24px, calc((100vw - 1180px) / 2));
+  border-bottom: 1px solid rgba(211, 222, 215, 0.9);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 5px 18px rgba(27, 45, 36, 0.04);
+  backdrop-filter: blur(12px);
+}
+
+.identityTop,
+.brand,
+.connection,
+.matchIdentity,
+.matchDetails,
+.participantIdentity,
+.participantTag,
+.sectionHeading,
+.timerControls,
+.scoreRow,
+.fencerName,
+.scoreControls,
+.cardButtons,
+.statusBar,
+.operationStatus {
+  display: flex;
+  align-items: center;
+}
+
+.identityTop,
+.matchIdentity,
+.sectionHeading,
+.statusBar {
+  justify-content: space-between;
+}
+
+.identityTop {
+  min-height: 42px;
+}
+
+.brand {
+  gap: 11px;
+}
+
+.brandMark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--green);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.brandEyebrow,
+.eyebrow {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.connection {
+  gap: 8px;
+  color: #45554d;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.connectionDot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #b36b16;
+  box-shadow: 0 0 0 3px #f8eddb;
+}
+
+.matchIdentity {
+  min-height: 43px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid #edf1ee;
+  gap: 14px;
+}
+
+.matchDetails,
+.participantIdentity {
+  flex-wrap: wrap;
+  gap: 9px;
+  color: #596960;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.tournamentName {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.identityDivider {
+  color: #5e6d65;
+}
+
+.participantIdentity {
+  gap: 7px;
+}
+
+.participantTag {
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid #e3eae5;
+  border-radius: 999px;
+  background: #fbfcfb;
+  color: #293a31;
+  font-weight: 700;
+}
+
+.participantDot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.dotA {
+  background: #17684f;
+}
+
+.dotB {
+  background: #c17a25;
+}
+
+.vs {
+  color: #5e6d65;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.content {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 22px 0 28px;
+}
+
+.prototypeNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 17px;
+  padding: 12px 15px;
+  border: 1px solid #ead8b5;
+  border-radius: 12px;
+  background: #fff9ec;
+  color: #58461f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.prototypeNotice p {
+  margin: 0;
+}
+
+.prototypeNotice strong {
+  color: #49360f;
+}
+
+.noticeIcon,
+.statusGlyph {
+  display: grid;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #f0dfbd;
+  color: #684a0d;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.focusedViewAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+  padding: 14px 16px;
+  border: 1px solid #d5e4d9;
+  border-radius: 12px;
+  background: #eaf3ed;
+}
+
+.focusedViewAction strong,
+.focusedViewAction span {
+  display: block;
+}
+
+.focusedViewAction strong {
+  font-size: 13px;
+}
+
+.focusedViewAction div span {
+  margin-top: 3px;
+  color: #53675b;
+  font-size: 12px;
+}
+
+.focusedViewButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid #17684f;
+  border-radius: 10px;
+  background: #fff;
+  color: #10513d;
+  cursor: pointer;
+  font-weight: 750;
+  font-size: 13px;
+}
+
+.focusedViewButton:hover {
+  background: #f5faf6;
+}
+
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 17px;
+  align-items: stretch;
+}
+
+.timerCard,
+.scoreCard,
+.cardPanel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--card);
+  box-shadow: 0 8px 26px rgba(37, 58, 46, 0.045);
+}
+
+.timerCard,
+.scoreCard {
+  min-height: 300px;
+  padding: 21px 23px;
+}
+
+.sectionHeading {
+  gap: 12px;
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 760;
+  letter-spacing: -0.035em;
+}
+
+.displayOnly,
+.localBadge,
+.scoreLabel {
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: #315b47;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.clock {
+  margin: 11px 0 0;
+  color: #14251d;
+  font-size: clamp(72px, 10.2vw, 112px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 760;
+  letter-spacing: -0.085em;
+  line-height: 1.08;
+  text-align: center;
+}
+
+.clockCaption {
+  margin: 5px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: center;
+}
+
+.timerControls {
+  justify-content: center;
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton,
+.scoreButton,
+.cardButton,
+.fencerSelect {
+  font: inherit;
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 48px;
+  padding: 0 19px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 750;
+  transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.primaryButton {
+  display: inline-flex;
+  min-width: 170px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: var(--green);
+  color: #fff;
+}
+
+.primaryButton:hover {
+  background: var(--green-dark);
+}
+
+.primaryButton span {
+  font-size: 13px;
+}
+
+.secondaryButton {
+  border-color: var(--line);
+  background: #fff;
+  color: #39483f;
+}
+
+.secondaryButton:hover {
+  background: #f6f8f6;
+}
+
+.primaryButton:active,
+.secondaryButton:active,
+.cardButton:active,
+.scoreButton:active {
+  transform: translateY(1px);
+}
+
+.timerFootnote,
+.scoreFootnote {
+  margin: 13px 0 0;
+  color: #5e6d65;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.scoreLabel {
+  background: #f0f3f1;
+  color: #56655c;
+}
+
+.scoreRows {
+  margin-top: 21px;
+  overflow: hidden;
+  border: 1px solid #e7ece8;
+  border-radius: 13px;
+}
+
+.scoreRow {
+  min-height: 76px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px 10px 15px;
+}
+
+.fencerName {
+  min-width: 0;
+  flex: 1;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 740;
+}
+
+.scoreValue {
+  min-width: 45px;
+  color: #17271f;
+  font-size: 42px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-align: center;
+}
+
+.scoreControls {
+  gap: 7px;
+}
+
+.scoreButton {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #dfe7e1;
+  border-radius: 11px;
+  background: #fff;
+  color: #42534a;
+  cursor: pointer;
+  font-size: 23px;
+  font-weight: 500;
+}
+
+.scoreButton:hover:not(:disabled) {
+  border-color: #aac7b6;
+  background: #f2f8f4;
+  color: var(--green-dark);
+}
+
+.scoreButton:disabled {
+  border-color: #d4ddd7;
+  background: #eff2f0;
+  color: #5e6d65;
+  cursor: not-allowed;
+}
+
+.addButton {
+  border-color: #c5dbce;
+  background: #edf6f0;
+  color: #195e43;
+}
+
+.scoreSeparator {
+  height: 1px;
+  margin: 0 15px;
+  background: #e9eeea;
+}
+
+.cardPanel {
+  grid-column: 1 / -1;
+  padding: 20px 23px 17px;
+}
+
+.selectLabel {
+  display: block;
+  margin: 18px 0 7px;
+  color: #46564d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fencerSelect {
+  width: min(100%, 290px);
+  min-height: 46px;
+  padding: 0 38px 0 12px;
+  border: 1px solid #cedbd2;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.cardButtons {
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.cardButton {
+  display: inline-flex;
+  min-width: 110px;
+  min-height: 46px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px;
+  border: 1px solid #dfe6e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #334139;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cardButton:hover {
+  background: #f6f8f6;
+}
+
+.cardSwatch {
+  width: 13px;
+  height: 17px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(29, 39, 32, 0.16);
+  border-radius: 3px;
+}
+
+.yellowSwatch {
+  background: #f2c94c;
+}
+
+.redSwatch {
+  background: #df665c;
+}
+
+.blackSwatch {
+  background: #39433e;
+}
+
+.cardLog {
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0ed;
+}
+
+.cardLog h3 {
+  margin: 0;
+  color: #34443b;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.cardLog h3 span {
+  color: #5e6d65;
+  font-weight: 600;
+}
+
+.emptyState {
+  margin: 8px 0 0;
+  color: #5e6d65;
+  font-size: 12px;
+}
+
+.cardList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardList li {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #e5eae6;
+  border-radius: 8px;
+  color: #334139;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.cardList .cardSwatch {
+  width: 10px;
+  height: 13px;
+}
+
+.cardFor {
+  color: #5e6d65;
+  font-weight: 550;
+}
+
+.cardFootnote {
+  margin: 10px 0 0;
+  color: #5e6d65;
+  font-size: 11px;
+}
+
+.statusBar {
+  min-height: 65px;
+  margin-top: 15px;
+  padding: 11px 15px;
+  border: 1px solid #dce5df;
+  border-radius: 12px;
+  background: #fbfcfb;
+  gap: 16px;
+}
+
+.operationStatus {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.statusGlyph {
+  background: #e8eee9;
+  color: #53665a;
+  font-family: Georgia, serif;
+  font-style: italic;
+}
+
+.operationStatus strong {
+  display: block;
+  color: #3a4b41;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.operationStatus p {
+  margin: 3px 0 0;
+  color: #5e6d65;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.version {
+  flex: 0 0 auto;
+  color: #5e6d65;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.screen button:focus-visible,
+.screen select:focus-visible {
+  outline: 3px solid #236fba;
+  outline-offset: 3px;
+}
+
+.screen button:disabled:focus-visible {
+  outline-color: #657f70;
+}
+
+@media (min-width: 980px) {
+  .mainGrid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-rows: auto auto;
+  }
+
+  .timerCard {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .scoreCard {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .cardPanel {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 700px) {
+  .identityBar {
+    padding: 10px 16px;
+  }
+
+  .identityTop {
+    min-height: 38px;
+  }
+
+  .brandMark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .brandEyebrow {
+    font-size: 9px;
+  }
+
+  .brand h1 {
+    font-size: 15px;
+  }
+
+  .connection {
+    font-size: 11px;
+  }
+
+  .matchIdentity {
+    display: block;
+    margin-top: 7px;
+    padding-top: 7px;
+  }
+
+  .matchDetails {
+    gap: 5px 7px;
+    font-size: 11px;
+  }
+
+  .participantIdentity {
+    margin-top: 7px;
+  }
+
+  .participantTag {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .content {
+    width: min(100% - 28px, 520px);
+    padding-top: 15px;
+  }
+
+  .prototypeNotice {
+    margin-bottom: 12px;
+    padding: 11px 12px;
+    font-size: 12px;
+  }
+
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .timerCard,
+  .scoreCard {
+    min-height: unset;
+    padding: 17px 16px;
+  }
+
+  .clock {
+    margin-top: 8px;
+    font-size: clamp(76px, 22vw, 106px);
+  }
+
+  .clockCaption {
+    margin-bottom: 15px;
+  }
+
+  .cardPanel {
+    grid-column: 1;
+    padding: 17px 16px 15px;
+  }
+
+  .statusBar {
+    align-items: flex-start;
+    padding: 11px 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .focusedViewAction {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .identityBar {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .content {
+    width: calc(100% - 22px);
+  }
+
+  .matchDetails {
+    font-size: 10px;
+  }
+
+  .timerControls {
+    gap: 7px;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    min-height: 46px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .primaryButton {
+    min-width: 145px;
+  }
+
+  .scoreRow {
+    gap: 7px;
+    padding-right: 9px;
+    padding-left: 11px;
+  }
+
+  .scoreValue {
+    min-width: 37px;
+    font-size: 36px;
+  }
+
+  .scoreButton {
+    width: 41px;
+    height: 41px;
+  }
+
+  .version {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .identityBar {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .identityTop {
+    min-height: 32px;
+  }
+
+  .brandMark {
+    width: 30px;
+    height: 30px;
+  }
+
+  .matchIdentity {
+    min-height: 34px;
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+
+  .content {
+    padding-top: 11px;
+  }
+
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 11px;
+  }
+
+  .timerCard,
+  .scoreCard {
+    min-height: 245px;
+    padding: 14px 16px;
+  }
+
+  .clock {
+    margin-top: 3px;
+    font-size: clamp(66px, 12vh, 86px);
+  }
+
+  .clockCaption {
+    margin: 2px 0 9px;
+  }
+
+  .scoreRows {
+    margin-top: 12px;
+  }
+
+  .scoreRow {
+    min-height: 62px;
+  }
+
+  .cardPanel {
+    grid-column: 1 / -1;
+    padding: 14px 16px;
+  }
+
+  .cardLog {
+    margin-top: 12px;
+    padding-top: 9px;
+  }
+
+  .statusBar {
+    min-height: 54px;
+    margin-top: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen *,
+  .screen *::before,
+  .screen *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
