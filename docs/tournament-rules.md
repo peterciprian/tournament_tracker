@@ -8,6 +8,8 @@ Status labels: **Confirmed** = explicitly requested; **Proposed** = design sugge
 
 **Confirmed (product user, 2026-12-16):** participants have names, clubs, and categories; multiple categories and duplicate names are allowed. The system supports pools, ranking, and elimination progression. These decisions are not competition-authority approval.
 
+**Implementation status:** the current database/UI implements tournaments, category names, participant name/club records, and category registrations. It does not yet implement pools, ranking, elimination, withdrawals, or match-category/participant associations. The pool/ranking/elimination statements below remain proposed rules or open design, not working tournament behavior.
+
 **Proposed model:** a tournament contains categories; a category may contain ordered stages, normally a pool stage followed by an elimination stage. Each stage has its own configuration and versioned draw revision. Edits remain allowed at any time. A match belongs to exactly one category and stage.
 
 **Open:** multiple pool rounds, repechage/secondary brackets, placement bouts beyond the optional third-place match, team formats, and categories with no pools.

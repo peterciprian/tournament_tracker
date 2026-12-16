@@ -2,6 +2,10 @@
 
 The product user supplied the decisions below on **2026-12-16**. They are product direction, not competition-authority approval or legal advice/approval. Prior confirmed constraints remain unless superseded here. Resolve remaining details with the user and, where relevant, competition authorities and legal/privacy advisers. Do not invent missing rules.
 
+## Current implementation
+
+The tournament workspace now supports category creation/editing, participant creation/editing, optional registration when creating a participant, registration of existing participants in additional categories, match creation, and match opening. Duplicate category and participant names are allowed; a participant can register in multiple categories but not twice in the same category. There is no deletion or withdrawal command. Real Supabase browser end-to-end and concurrent-session behavior have not been verified unless personally verified. Pool generation, bracket/progression, adjudication/review, standings, and CSV export remain unimplemented regardless of decisions recorded below.
+
 ## Decisions and remaining questions
 
 | ID | User decision, 2026-12-16 | Remaining clarification |

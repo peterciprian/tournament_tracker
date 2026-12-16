@@ -1,14 +1,18 @@
 # Data model, transactions, timer, and realtime correctness
 
-This document combines the **implemented shared-match slice** with a broader proposed data model and consistency contract. Sections describing categories, participants, brackets, results, exports, and Realtime are future design unless explicitly identified as implemented below. The SQL currently exists only for tournament/match creation and match timer, score, and card operations.
+This document combines the **implemented tournament workspace and shared-match slice** with a broader proposed data model and consistency contract. Sections describing pools, brackets, match-result associations, results, exports, and Realtime are future design unless explicitly identified as implemented below.
 
 ## Implemented shared-match slice
 
-The migration [`supabase/migrations/20261216150000_shared_match_operations.sql`](../supabase/migrations/20261216150000_shared_match_operations.sql) creates `match_private.tournaments`, `matches`, `cards`, and `operations`, plus public RPC functions for creating tournaments/matches, reading a match, and applying match commands. Application API routes validate requests and call these RPCs using the server-side `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The migration grants `anon`, `authenticated`, and `service_role` execution on the public functions, but revokes direct access to the private schema/tables. There is no sign-in or authorization; anonymous RPC calls are intentionally allowed.
+Apply [`20261216150000_shared_match_operations.sql`](../supabase/migrations/20261216150000_shared_match_operations.sql) first, then [`20261216170000_tournament_workspace.sql`](../supabase/migrations/20261216170000_tournament_workspace.sql). If the first migration is already applied, apply only the second. The first creates `match_private.tournaments`, `matches`, `cards`, and `operations`, plus public RPC functions for creating tournaments/matches, reading a match, and applying match commands. The second adds `workspace_version`, categories, participants, category entries, and workspace history/public RPCs. Application API routes validate requests and call these RPCs using server-side Supabase configuration.
+
+The migrations grant anonymous execution on the public functions while revoking direct access to private schema/tables. There is no sign-in or authorization; anonymous tournament and match RPC calls are intentionally allowed.
 
 The UI supports start, pause, reset, score +/- and yellow/red/black card additions for fencers A/B. It polls a match snapshot every 3 seconds, uses a local display tick, and sends versioned/idempotent commands. The database uses a server timestamp anchor rather than per-second writes; timer expiry does not end a match and the display can go negative. Cards have no automatic effects. These functions do not create an adjudication/result lifecycle.
 
-No Supabase Realtime subscription is implemented; polling is the current synchronization mechanism. Participant registration, tournament categories/pools/brackets, adjudication and result review, standings, CSV export, and hosted/real Supabase end-to-end testing are not confirmed as implemented.
+No Supabase Realtime subscription is implemented; polling/request reads are the current synchronization mechanisms. Duplicate category and participant names are allowed; duplicate registration is rejected. No deletion or withdrawal command exists.
+
+The current workspace has categories, participants, category entries, matches, and workspace history, but no pool/round/bracket/result relationships. A match has only a tournament association in the database. Pools, brackets, adjudication/result review, standings, CSV export, hosted/real Supabase browser testing, and concurrent multi-session verification are not confirmed as implemented.
 
 ## 1. Identity and relational model
 

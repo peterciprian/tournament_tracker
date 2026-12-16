@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { postJson, requestJson } from "../components/timer/api";
+import { tournamentWorkspacePath } from "../lib/tournaments/validation";
 import styles from "../components/timer/landing.module.css";
 
 type Creation = {
@@ -122,6 +124,15 @@ export default function Page() {
     }
   }
 
+  function openWorkspace() {
+    const path = tournamentWorkspacePath(tournamentId.trim());
+    if (!path) {
+      setMessage("Enter a valid tournament UUID to open its workspace.");
+      return;
+    }
+    router.push(path);
+  }
+
   function revise() {
     if (creation?.tournamentId) {
       setMode("existing");
@@ -148,7 +159,10 @@ export default function Page() {
             <label><input type="radio" name="mode" checked={mode === "new"} onChange={() => setMode("new")} /> New tournament</label>
             <label><input type="radio" name="mode" checked={mode === "existing"} onChange={() => setMode("existing")} /> Existing tournament</label>
           </div>
-          {mode === "new" ? <label className={styles.field}>Tournament name<input required value={tournamentName} onChange={(event) => setTournamentName(event.target.value)} placeholder="e.g. Spring Open" /></label> : <label className={styles.field}>Tournament UUID<input required value={tournamentId} onChange={(event) => setTournamentId(event.target.value)} placeholder="00000000-0000-0000-0000-000000000000" /></label>}
+          {mode === "new" ? <label className={styles.field}>Tournament name<input required value={tournamentName} onChange={(event) => setTournamentName(event.target.value)} placeholder="e.g. Spring Open" /></label> : <>
+            <label className={styles.field}>Tournament UUID<input required value={tournamentId} onChange={(event) => setTournamentId(event.target.value)} placeholder="00000000-0000-0000-0000-000000000000" /></label>
+            <button className={styles.secondary} type="button" onClick={openWorkspace}>Open workspace <span aria-hidden="true">→</span></button>
+          </>}
           <h2 className={styles.subheading}>Match details</h2>
           <label className={styles.field}>Match name<input required value={matchName} onChange={(event) => setMatchName(event.target.value)} placeholder="e.g. Pool 1 · Match 1" /></label>
           <label className={styles.field}>Duration in seconds<input type="number" min="1" step="1" required value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
@@ -157,7 +171,7 @@ export default function Page() {
         <div className={styles.status} role="status" aria-live="polite">
           {message && <p>{message}</p>}
           {creation && !busy && <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => void create(creation)}>Retry creation</button>{rejected && <button className={styles.secondary} type="button" onClick={revise}>Revise details</button>}</div>}
-          {creation?.tournamentId && <p>Tournament ID: {creation.tournamentId}</p>}
+          {creation?.tournamentId && <p>Tournament ID: {creation.tournamentId} · <Link href={`/tournaments/${encodeURIComponent(creation.tournamentId)}`}>Open tournament workspace</Link></p>}
         </div>
       </form>
       <p className={styles.footer}>No automatic card penalties or results. Keep the tournament UUID to add more matches later.</p>

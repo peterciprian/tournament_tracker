@@ -4,9 +4,9 @@
 
 **Product direction:** Next.js, managed Supabase, and Vercel; internet is expected at a venue; the intended event scale is 1–20 rings, 2–3 viewers per ring plus operators. The full tournament requirements remain future scope.
 
-**Implemented now:** a Next.js UI and API routes, Supabase Postgres RPCs, and a persisted shared tournament/match slice supporting timer, score, and card operations. UI synchronization is 3-second polling, not Realtime. There is no authentication or authorization; anonymous RPC use is explicitly granted by the migration. See [Data and realtime](data-and-realtime.md) and the [README setup](../README.md#run-locally). No hosted/real Supabase end-to-end testing is confirmed.
+**Implemented now:** a Next.js UI and API routes, two ordered Supabase Postgres migrations, tournament/category/participant/registration state, and shared match timer/score/card operations. The workspace supports create/edit operations and version/conflict/idempotency handling; it and the match view use polling/request reads, not Realtime. There is no authentication or authorization; anonymous tournament and match RPC use is explicitly granted. See [Data and realtime](data-and-realtime.md) and the [README setup](../README.md#run-locally). No hosted/real Supabase browser or concurrent-session testing is confirmed.
 
-**Not implemented:** participant registration, category/pool/bracket workflows, adjudication/results/review, standings, CSV export, or Realtime subscriptions. Remaining architecture in this document is a proposal unless stated otherwise.
+**Not implemented:** deletion or withdrawal, pool generation/assignment, bracket workflows, match-category/participant associations, adjudication/results/review, standings, CSV export, or Realtime subscriptions. Remaining architecture in this document is a proposal unless stated otherwise.
 
 **Architectural goals:** one authoritative committed state; simple recovery from missed realtime updates; no long-running timer process; auditability of outcomes; low operational burden; retain an explicit future access-control boundary without assuming roles or individually known users.
 

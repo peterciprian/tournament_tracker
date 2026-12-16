@@ -4,7 +4,9 @@ This document states the user-facing scope and observable outcomes for the plann
 
 ## Implementation status (current)
 
-The implemented scope is much smaller than the requirements below: public tournament/match creation and a shared persisted timer, score, and card screen. The match UI polls every three seconds; it does not subscribe to Supabase Realtime. Participant registration, categories/pools/brackets, result submission/adjudication/review, standings, CSV export, authentication/authorization, and hosted/real Supabase end-to-end testing are not confirmed as implemented. The workflows and acceptance criteria below are product requirements/plans, not claims of existing behavior. See [README](../README.md) for safe setup and access warnings.
+The implemented scope is public tournament/match creation, a tournament workspace, category and participant maintenance, registration, and a shared persisted timer, score, and card screen. The workspace and match UI use request/polling reads; they do not subscribe to Supabase Realtime. Implemented names are not unique, a participant may be registered in multiple categories, and a category entry is unique per participant/category pair.
+
+Not implemented are participant deletion or withdrawal, category/registration/match deletion, pool generation or assignment, bracket creation/progression, result submission/adjudication/review, standings/rankings, and CSV export. A match belongs to a tournament only; it has no category, participant, pool, round, or bracket association. Authentication/authorization/roles and hosted/real Supabase browser/concurrency verification are not confirmed. The workflows and acceptance criteria below are product requirements/plans where not stated as implemented. See [README](../README.md) for migration and access warnings.
 
 ## 1. Product boundary and status
 
@@ -44,6 +46,10 @@ The same public edit baseline applies to every user. A URL or ID is not protecti
 ## 3. Core journeys and acceptance criteria
 
 ### A. Create a tournament and enter participants
+
+**Implemented:** the setup page creates a tournament and optionally its first match, or creates a match for an existing tournament UUID. The tournament workspace can create/edit category names, create/edit participant name and club fields, optionally register a new participant during creation, and register an existing participant in another category. Names are not unique; duplicate participant/category names and multiple-category membership are allowed.
+
+**Not implemented:** import/bulk registration, participant or registration deletion/withdrawal, participant identity merging, and match-category/participant assignment.
 
 1. Organizer creates a tournament and receives a durable, unique tournament ID plus a human-readable code/name for finding it.
 2. Organizer creates or selects a category and adds each participant’s name, club, and category membership.

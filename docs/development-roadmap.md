@@ -4,7 +4,7 @@ This is a roadmap for work beyond the current implementation. A small shared-mat
 
 ## Current implementation checkpoint
 
-The repository implements tournament and match creation, a shared persisted timer/score/card screen, anonymous RPC access, versioned/idempotent commands, and 3-second polling. It does **not** implement participant registration, category/pool/bracket workflows, adjudication or result review, standings, CSV export, or Supabase Realtime subscriptions. No hosted/real Supabase end-to-end testing is confirmed. This checkpoint is partial work overlapping foundations and match operations, not a phase gate or event-readiness approval.
+The repository implements tournament and match creation, tournament categories and participants, single/multiple-category registrations, edit history, a shared persisted timer/score/card screen, anonymous RPC access, versioned/idempotent commands, and polling. It does **not** implement deletion or withdrawal, pool/bracket workflows, match-category/participant associations, adjudication or result review, standings, CSV export, or Supabase Realtime subscriptions. No hosted/real Supabase browser or concurrent-session testing is confirmed. This checkpoint is partial work overlapping foundations and match operations, not a phase gate or event-readiness approval.
 
 ## Phase 0 — Product and rules decisions
 
