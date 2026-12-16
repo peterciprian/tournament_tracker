@@ -1,0 +1,163 @@
+# Data model, transactions, timer, and realtime correctness
+
+This is a proposed persistent model and consistency contract. It is intentionally technology-neutral at the conceptual level; exact SQL types, indexes, policies, and migrations belong to a future implementation phase.
+
+## 1. Identity and relational model
+
+Use stable database-generated UUID primary keys for entities and expose a separate human-readable tournament code/short match label for staff. IDs are unique, immutable, never reused, and do not encode mutable names, ring assignments, or bracket positions. Every externally addressed object is scoped by tournament ID and the configured access boundary; IDs and URLs are identifiers, not authorization.
+
+| Entity | Important fields / relationships | Invariants |
+|---|---|---|
+| `tournaments` | `id`, display name, status, owner/organizing scope, created/updated timestamps | Stable ID; status transitions controlled |
+| `tournament_access` (if needed) | tournament, access subject/grant, active state | No roles; every user with access has the same editing permissions. Authentication and public/anonymous access remain open |
+| `categories` | tournament, name, category rules reference | Category belongs to one tournament |
+| `participants` | tournament, name, club text or `clubs` reference, status | Stable identity; duplicate names allowed pending confirmation |
+| `category_entries` | category, participant, registration status | Unique participant/category entry; category and participant share tournament |
+| `stage_revisions` | category, stage type/order, status, rules JSON/version, duration, optional score-difference threshold, draw revision | Finalized configuration immutable; JSON validated server-side |
+| `pools` | stage revision, label/order | Unique label/order per revision |
+| `pool_assignments` | pool, category entry, draw revision | Unique entry once per stage revision; membership scope consistent |
+| `matches` | tournament, category, stage revision, human label, state, sides/slots, ring, `match_version`, timer state/deadline | Correct category/stage scope; one active result; version increases on accepted mutation |
+| `match_events` | match, sequence/version, event type, available session/event attribution, server timestamp, idempotency key, payload | Append-only for consequential actions; key unique within command scope; do not assume individually known identities |
+| `card_events` | match, participant, card type (`yellow`,`red`,`black`), available event/session attribution, timestamp, reversal reference/status | Valid type; participant is a match side; effects not inferred |
+| `match_results` | match, final scores, outcome, available adjudication attribution, submitted time, rules revision, correction status | At most one current result per match; history retained as versions/events; judge workflow is not role authorization |
+| `bracket_slots` | stage revision, slot, source match or participant entry, resolution/bye state | Unique slot; no duplicate entrant unless explicitly allowed |
+| `qualifier_selection_revisions` | category, completed pool-stage revision, selection revision/version, status, available session/event attribution, timestamp | Persisted/auditable selections; revision checked on update; source stage/category validated |
+| `qualifier_selections` | selection revision, category entry, source pool | Unique selected entry per revision; entry belongs to the source pool and category |
+| `advancements` | source match/result revision, destination slot, entrant, status | Unique advancement per source result revision |
+| `competition_calculations` | category/tournament scope as approved, calculation kind (`pool_standings`,`elimination_places`,`high_score`), policy revision, source result revisions, status, values, created/approved timestamps | Reproducible revision; provisional and final states explicit; scope/policy validated |
+| `idempotency_records` | available caller/session or event scope, request key, command type, request fingerprint, outcome/response reference | Unique key; same key/different payload rejected; does not require individually known identity |
+| `audit_events` | tournament, available session/event attribution, action, subject, server time, before/after references, reason as approved | Append-only for consequential changes; does not assume individually known identity |
+
+A clubs table is optional until the organizer confirms that club identity must be normalized (for example to handle spelling variations). If club remains free text, normalization and duplicate clubs need a documented workflow.
+
+### Pool meeting schedule and qualifier timing
+
+When pool rematches are enabled, generate exactly two distinct scheduled matches for every unordered pair of fencers assigned to the same pool. Give each match its own stable ID and result record; do not model the second as a replay/update of the first. Each valid meeting contributes exactly once to applicable calculations. A retry or duplicate command cannot create another count. Whether pool rematches are enabled is a tournament setting; this invariant does not define elimination rematches or dispute replays.
+
+Do not select/finalize elimination entrants before all pool rounds are complete. Then organizers explicitly select individual fencers from each pool; counts may differ by pool (for example 6/6/5). Do not silently advance based on rank. Persist the selected entry and source-pool relationship in a versioned selection revision, separately from the later bracket-draft positions. Do not invent rank-based eligibility restrictions. Validate that each selection belongs to the correct completed pool-stage revision and category, appears only once, and is included exactly once in the bracket draft; reject unrelated entrants and any missing selected entrant at finalization.
+
+### Constraints and indexes
+
+- Foreign keys enforce tournament/category/stage/match consistency; prefer composite scope constraints or trusted write functions where simple foreign keys cannot express same-tournament rules.
+- Unique constraints prevent duplicate category entries, pool assignments per entry/revision, qualifier selections per entry/revision, current result per match, bracket slot allocation, idempotency key reuse, and advancement duplication.
+- Schedule-generation validation checks exactly two distinct pool meetings per unordered in-pool pair when rematches are enabled, and rejects accidental duplicate match IDs/results. With rematches disabled, do not add a second meeting by inference.
+- Check constraints reject invalid card kinds, negative values where prohibited by approved rules, invalid version values, impossible timer combinations, and malformed state representation.
+- Index common access paths: tournament status/list, category/stage order, stage/pool assignments, match by tournament + stage + state/ring, match events by match + sequence, and idempotency scope.
+- Enable RLS on exposed tables and apply least-privilege grants; RLS does not replace constraints or server command validation. RLS/access policies must not introduce role-specific editing in the MVP.
+
+## 2. Event history and editable projections
+
+For consequential match actions, retain an append-only event/audit history and maintain a current match/result projection for efficient reads. The event is the record of what an actor asked and what the server accepted; the projection is updated in the same transaction. Event version/sequence is monotonic per match. Never accept event sequence or actor identity as client-authoritative.
+
+Result editing after completion is a new correction event/result revision with available session/event attribution, timestamp, previous result reference, and reason according to an approved policy. Qualifier selection saves/corrections likewise retain the prior selection revision and available attribution; updates require the expected current selection revision and stale concurrent edits must conflict rather than overwrite. Do not hard-delete or overwrite the only evidence of a prior official result or selection. Card reversals should likewise reference the original event if the proposed event-based model is approved.
+
+## 3. Exact transaction boundaries
+
+Postgres is authoritative. Each transaction commits all affected rows or none. Implement the mutation as a narrow database function or transaction-safe server operation; do not split logically atomic changes into sequential client requests.
+
+### Match score / timer / card command
+
+One transaction:
+
+1. Apply the configured access boundary at the trusted layer and verify tournament scope; do not require a judge role.
+2. Claim or look up idempotency key; if previously committed with identical payload, return its stored outcome; if payload differs, reject.
+3. Lock the target match row (`SELECT … FOR UPDATE` or equivalent) and verify expected version and permitted state.
+4. Reconcile an expired running timer using authoritative database/server time before applying a new action. Persist timeout exactly once if deadline has passed.
+5. Validate and apply the requested score/timer/card change under approved rules. For a score accepted before deadline, evaluate threshold in the same serialized transaction.
+6. Append event, update match projection/version and timestamps, create idempotency outcome, and commit.
+
+A version mismatch returns conflict/current version and commits no requested mutation. If expiry reconciliation itself commits while rejecting the user command, represent that carefully (e.g. transaction outcome says expired; a follow-up command is required) rather than rolling back the timeout or silently applying the score.
+
+### Timer start/pause/resume and expiry
+
+Store `running_since` and authoritative `ends_at` or equivalent remaining-duration representation; use a single well-defined source of server time. Do not store timer ticks. On start/resume, calculate deadline once in the transaction. On pause, calculate remaining duration once and clear running deadline. Idempotency + match lock prevents a retry from restarting or extending the timer twice.
+
+Expiry is logically true when authoritative time is at/after `ends_at`. A transaction invoked by a command, snapshot/reconcile endpoint, or approved scheduler locks the match; if still running and deadline passed, append exactly one timeout event, set awaiting-judgment state, increment version, and commit. At 1–20 rings, lazy reconciliation on read/command avoids a long-running process and per-second writes. A scheduled trigger may be added only if approved; it must use the same idempotent transaction and tolerate duplicate delivery.
+
+### Final result and bracket progression
+
+One atomic transaction:
+
+1. Lock match and verify version, awaiting-judgment state, configured tournament access, and valid result payload. The judge decision is a workflow; no judge-only role is assumed.
+2. Claim idempotency key; validate final scores/outcome against approved rules and stage policy.
+3. Append result-adjudication event; insert current result revision / update projection.
+4. Resolve winner/advancement according to approved rule and allocate downstream slot. Use unique constraints so a repeated submission cannot advance twice.
+5. Mark downstream match ready only when required sides are resolved and no correction review blocks it; update relevant versions.
+6. Commit all changes and return the committed result plus affected match versions.
+
+Any failure rolls back result and advancement together. Never display a “finalized” success until commit is confirmed.
+
+### Draw finalization and correction
+
+Pool play must be complete before elimination qualifiers are selected. Organizers save explicit individual selections per pool in a versioned selection revision; counts may differ and no rank-based automatic advancement occurs. Bracket drafting is a separate step that positions only those selected entrants. Finalizing the elimination draw atomically verifies pool completion, source-pool/category consistency, unique selections, exact inclusion of every selected entrant and no others, bracket structure, required approved policies, and the current selection/draft revisions, then freezes the revision and creates its match/slot structure. A concurrent edit against a stale selection or bracket-draft revision is rejected with a conflict; the user must inspect the current revision before reapplying or abandoning the change. Selection changes and corrections are audited. For large operations, assess transaction size before implementation; do not publish partial finalization. Correction policy after bracket finalization remains open and must not be inferred.
+
+Edits to finalized setup create a new revision and a correction review of affected scheduled/played matches. They do not mutate the frozen revision or silently cascade through completed outcomes.
+
+## 4. Version conflicts and idempotency
+
+- Each match mutation includes `expected_match_version`; successful change increments version once.
+- If two operators submit against version 14, only the first valid transaction can commit version 15; the second receives conflict and must inspect version 15 before any new action.
+- Everyone with tournament access has the same editing permissions. A version conflict is resolved by showing the committed state and requiring the user to reapply or abandon the edit; neither a role hierarchy nor last-write-wins selects the outcome.
+- Every retriable command has a client-generated random idempotency key stable across network retries. Store its request fingerprint and outcome under a unique scope. Same key + same request returns prior outcome; same key + changed request is an error.
+- Set a retention policy for idempotency rows only after deciding how long delayed retries are possible; match event history remains the audit source.
+- Do not use last-write-wins for score, timer, adjudication, draw, or card commands.
+
+## 5. Snapshot, subscription, and reconnect protocol
+
+Supabase Realtime Postgres Changes is a delivery mechanism, not a durable replay log. Official docs require publication membership and subscriber read access for changes; configure narrowly and test the actual RLS behavior: [Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes).
+
+**Proposed race-safe bootstrap:**
+
+1. Fetch an authoritative snapshot with current aggregate version(s) and `as_of` server time.
+2. Subscribe to the relevant match/tournament rows; buffer notifications while subscription initializes.
+3. After subscription confirmation, fetch a second snapshot or request a compact state refresh to close the snapshot-to-subscribe gap.
+4. Apply only notifications/events newer than the local version. Ignore duplicate/out-of-order versions; on a gap or unknown payload, reload snapshot.
+5. On channel error, timeout, token refresh, tab resume, or network reconnect, mark stale and repeat bootstrap. Remove obsolete channels on navigation.
+
+An alternative subscribe-then-snapshot sequence is acceptable only if it has equivalent buffering and version reconciliation. UI should not assume every committed database change will be received exactly once or in order. Render the committed server version and show connection freshness. Poll a bounded snapshot endpoint as a degraded fallback if required, never per second for the timer.
+
+Do not subscribe to a broad schema-wide feed for every spectator. Scope channels by tournament/match, enforce RLS on the underlying data, and verify that the role can only receive the intended updates. Realtime `DELETE` behavior and RLS filtering have documented caveats; avoid using deletes as public state transitions.
+
+## 6. Derived standings, elimination places, high-score, and reproducibility
+
+These are distinct calculation types and must not be conflated:
+
+- **Pool standings:** calculate from valid current adjudicated pool-match result revisions, ordering wins higher, points given higher, points received lower.
+- **Elimination resulting places:** calculate from applicable elimination results using the same confirmed order and directions: wins higher, points given higher, points received lower. This does not decide how those places interact with championship bracket positions or compare participants eliminated in different rounds.
+- **High-score:** combine pool and elimination results. Fencers who reached elimination come before those who did not; clear elimination ranks take precedence; elimination participants without clear ranks are ordered by wins higher, points given higher, then points received lower; non-qualifiers follow. The definition of a clear rank, order among non-qualifiers, ties, high-score scope, and exact edge-case aggregation remain open. Do not invent these details or implement a pool-only or elimination-only score.
+
+The pool-ranking sequence and directions are confirmed. Derive wins/points from the authoritative current valid result set and approved versioned policy, never client-entered totals. If pool rematches are enabled, every pair in each pool has two distinct matches; each valid result contributes exactly once to applicable calculations. Do not assume corrected or voided results count.
+
+Persist calculation kind/scope, policy version, source result revisions, status, and approval where applicable. A calculation cannot be labeled final while required matches are loading, incomplete, unadjudicated, or under review. Expose a clear provisional/incomplete state; high-score completion boundary and correction behavior remain open.
+
+A correction or void affecting an output triggers deterministic recomputation from the current valid result set. Preserve prior calculation revisions and source inputs for audit; mark impacted outputs provisional during recomputation/review, and do not silently rewrite bracket history. All users with tournament access receive/read the same committed calculation revision and status, with versioned snapshot/subscription reconciliation as in §5. Authentication, public/anonymous access, privacy boundaries, and visibility beyond the common access baseline remain open.
+
+## 7. Tournament CSV snapshot
+
+Downloading a CSV snapshot of the current tournament state at any time, especially at the end, is confirmed product scope. This is a user-facing, on-demand data snapshot; it is not a database restore backup, a complete disaster-recovery plan, or a promise that the CSV can recreate application state.
+
+### Snapshot consistency and boundary
+
+- Generate the export on a trusted server path after checking the configured tournament access boundary and approved privacy/field policy. CSV download is accessible under the same baseline as other tournament features; authentication, public/anonymous access, and privacy boundaries remain open. No role-specific export permission is assumed.
+- Read all included tournament categories, records, and approved calculation states from one server-side transactionally consistent committed snapshot. Use a read-only repeatable-read transaction (or equivalent single database snapshot) rather than multiple read-committed statements that can see different commits; see the [PostgreSQL transaction isolation documentation](https://www.postgresql.org/docs/current/transaction-iso.html). Serialization must consume that captured view, not live queries or browser/realtime caches.
+- A snapshot names its as-of time. A later request may return a newer committed snapshot; neither result should be mistaken for a backup or for an atomic snapshot of concurrent future writes.
+- Timer expiry needs an explicit distinction: `ends_at` may be in the past while the persisted match row remains `running` because no command/read/scheduler has yet committed expiry reconciliation. The export reports persisted state as persisted; it does not invent a committed `awaiting_judgment` transition. If approved export fields represent logical due/pending-expiry, keep that signal distinct from persisted status and state its as-of basis. Export itself should not silently mutate tournament state.
+- If an authorized, complete consistent snapshot cannot be read or serialized, return an explicit failure. Do not serve a partial file, cached prior snapshot, or truncated result as a successful current export.
+
+### CSV semantics and safety
+
+The export must distinguish heterogeneous record types and their own lifecycle/status (for example matches versus cards versus derived calculations); one row’s state must not be interpreted as another type’s state. It includes appropriate rankings only when available and approved, preserving their scope and whether they are incomplete, provisional, under review, or approved final. Missing, unresolved, or uncomputed results remain explicitly absent/incomplete under the approved schema; never synthesize results or upgrade provisional calculations to official.
+
+Require unambiguous snapshot timestamp and time-zone convention, a stable format/schema version, record-type and status semantics, and Unicode fidelity. A practical proposal is UTF-8 CSV with a UTC ISO-8601 snapshot instant and an explicitly identified tournament time zone where relevant; that proposal does not settle exact columns, row layout, or the fields/records exposed to each role. Escape CSV delimiters, double quotes, and embedded line breaks according to common CSV conventions; see [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180). Set the response media type and download filename appropriately.
+
+Treat all user-controlled text as untrusted spreadsheet input. Apply a documented formula-injection mitigation to exported cells and test it with dangerous prefixes, delimiters, quotes, control characters, and full-width formula characters. OWASP warns that Excel may strip quoting/escaping after save and reopen; the tab-prefix mitigation observed in Excel can prevent formula execution there but changes underlying cell data, and there is no universal safe transformation for all spreadsheets and machine consumers. Decide and document the intended consumer/fidelity tradeoff rather than claiming perfect universal protection: [OWASP CSV Injection](https://owasp.org/www-community/attacks/CSV_Injection).
+
+### Scale, limits, and lifecycle
+
+Design and load-test exports alongside normal operations at the stated event scale of 1–20 active rings, approximately 2–3 viewers per ring plus operators, including concurrent score/timer writes and an end-of-event download burst. Keep generation off the interactive scoring critical path, bound memory and response duration, and avoid holding long-lived database snapshots unnecessarily. Define explicit maximum rows/bytes, timeouts, rate/concurrency limits, and behavior when a limit is exceeded before release. Never silently omit categories/records or truncate; show an actionable error. If volume requires asynchronous generation, preserve a single consistent snapshot/revision through generation and ensure access is rechecked at delivery; an export job must not stitch together inconsistent pages.
+
+Whether generated files are retained or only streamed/downloaded, retention duration, deletion, and access/audit logging are open privacy and operational decisions. Prefer no persistent copy unless approved. An export is a copy of personal/event data, so permissions, least-privilege fields, privacy notice, secure transport, and protection from unintended caching or sharing are required. The exact record/field set, format/layout, role access, supported spreadsheet applications, volume limits, and retention are tracked in [Open questions](open-questions.md).
+
+## 8. Data migration, retention, and backup
+
+Use versioned migrations for schema, constraints, policies, and functions; review rollback implications before production. Preserve completed tournament history according to an organizer-approved retention policy. A CSV snapshot is not the database backup/restore path. Supabase database backups do not automatically include unrelated object-storage files; this design currently has no required file storage. Confirm backup scope and rehearse restore separately as described in [Security and operations](security-and-operations.md).
