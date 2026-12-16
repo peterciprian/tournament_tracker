@@ -98,5 +98,35 @@
 .poolHistory li details { margin-top: 8px; font-size: 12px; }
 .poolHistory li details p { line-height: 1.5; }
 .page :is(button, input, select, summary, a):focus-visible { outline: 3px solid #d39126; outline-offset: 3px; }
+.advancement { margin-top: 24px; padding-top: 24px; border-top: 1px solid #e8eee9; }
+.advancement > .helper { max-width: 850px; }
+.advancementBlock { margin-top: 22px; padding-top: 20px; border-top: 1px solid #e8eee9; }
+.advancementBlock h4 { margin: 7px 0 0; font-size: 17px; }
+.qualifierGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 14px; }
+.qualifierPool { min-width: 0; margin: 0; padding: 14px; border: 1px solid #dce5df; border-radius: 11px; background: #f9fbf9; }
+.qualifierPool legend { padding: 0 5px; font-size: 14px; font-weight: 800; }
+.qualifierPool > .helper { margin: 0 0 10px; }
+.qualifierOption { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-top: 1px solid #e3ebe5; cursor: pointer; }
+.qualifierOption input, .byeToggle input, .thirdPlace input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #17684f; }
+.qualifierOption span { min-width: 0; overflow-wrap: anywhere; }
+.qualifierOption strong, .qualifierOption small { display: block; }
+.qualifierOption strong { font-size: 13px; }
+.qualifierOption small { margin-top: 3px; color: #65756c; font-size: 11px; }
+.bracketSlots { margin: 15px 0; padding: 0; list-style: none; counter-reset: bracket-slot; }
+.bracketSlots li { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(180px, 1.5fr) minmax(110px, .7fr) auto; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #e3ebe5; }
+.slotPosition { color: #46564d; font-size: 12px; font-weight: 800; }
+.slotSelect { min-width: 0; color: #46564d; font-size: 12px; font-weight: 750; }
+.slotSelect select { display: block; width: 100%; min-height: 42px; margin-top: 5px; padding: 8px; border: 1px solid #cedbd2; border-radius: 8px; background: #fff; color: #17241f; font-size: 13px; }
+.byeToggle, .thirdPlace { display: flex; align-items: center; gap: 8px; color: #46564d; font-size: 12px; font-weight: 750; }
+.slotActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.slotActions button { min-height: 38px; padding: 7px 9px; font-size: 11px; }
+.thirdPlace { margin-top: 17px; }
+.advancementHistory { margin-top: 18px; padding-top: 18px; border-top: 1px solid #e8eee9; color: #46564d; font-size: 13px; }
+.advancementHistory summary { color: #17684f; font-weight: 750; cursor: pointer; }
+.advancementHistory ol { padding-left: 20px; }
+.advancementHistory li { padding: 9px 0; overflow-wrap: anywhere; }
+.advancementHistory li strong, .advancementHistory li span { display: block; }
+.advancementHistory li span { margin-top: 4px; color: #65756c; font-size: 12px; line-height: 1.5; }
 @media (max-width: 700px) { .content { width: min(100% - 32px, 560px); padding-top: 35px; } .intro { align-items: start; flex-direction: column; gap: 16px; } .grid { grid-template-columns: 1fr; } .card { padding: 21px; } }
 @media (max-width: 420px) { .header { padding: 15px 16px; } .brand strong { font-size: 13px; } .headerLink { font-size: 12px; } .stats > div { padding: 15px 12px; } .stats strong { font-size: 23px; } .fields { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 700px) { .bracketSlots li { grid-template-columns: 1fr; align-items: start; gap: 8px; } .slotActions button { flex: 1; } .advancement > .poolResultsHead { align-items: start; flex-direction: column; } }

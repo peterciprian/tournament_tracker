@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { generatePools } from "../../lib/tournaments/pools";
 import { postJson, requestJson } from "../timer/api";
+import CategoryAdvancement from "./advancement";
 import styles from "./workspace.module.css";
 
 type Entrant = { id: string; name: string; club: string };
@@ -33,8 +34,8 @@ function scheduleResponse(data: Record<string, unknown>): { schedule: Schedule |
   return { schedule: schedule as Schedule | null, history: data.history as ScheduleHistory[] };
 }
 
-function PoolSchedule({ url, storageKey, revision, entrants, blocked, draftChanged, refreshPools, onPendingChange }: {
-  url: string; storageKey: string; revision: Revision | null; entrants: Entrant[]; blocked: boolean;
+function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, entrants, blocked, draftChanged, refreshPools, onPendingChange }: {
+  url: string; storageKey: string; tournamentId: string; categoryId: string; revision: Revision | null; entrants: Entrant[]; blocked: boolean;
   draftChanged: boolean; refreshPools: () => Promise<void>; onPendingChange: (pending: boolean) => void;
 }) {
   const [schedule, setSchedule] = useState<Schedule | null>(null);
@@ -166,6 +167,15 @@ function PoolSchedule({ url, storageKey, revision, entrants, blocked, draftChang
       {schedule.matches.length === 0 ? <p className={styles.empty}>No pairings in this revision. Scheduling alone does not determine an outcome.</p> : <ol className={styles.list}>{schedule.matches.map((match) => <li key={match.id}><div><strong>Pool {match.pool} · Bout {match.bout}{match.meeting > 1 ? ` · Meeting ${match.meeting}` : ""}</strong><small>{name(match.participantA)} vs {name(match.participantB)}</small><small>{match.completedAt && match.result ? `Recorded result: ${match.result.scoreA}–${match.result.scoreB}` : "No recorded result"}</small></div><Link className={styles.textButton} href={`/matches/${encodeURIComponent(match.matchId)}`}>Open match ↗</Link></li>)}</ol>}
     </> : !loading && !error && <p className={styles.empty}>No schedule yet.</p>}
     <details className={styles.poolHistory}><summary>Schedule history ({history.length})</summary><ol>{history.map((item) => <li key={item.version}><strong>Schedule v{item.version} · Pool revision v{item.poolRevisionVersion}</strong><span>{item.matchCount} matches · {new Date(item.committedAt).toLocaleString()}</span></li>)}</ol><p className={styles.helper}>The list above shows only the latest schedule; earlier matches remain in the tournament workspace.</p></details>
+    <CategoryAdvancement
+      tournamentId={tournamentId}
+      categoryId={categoryId}
+      entrants={entrants}
+      revision={revision}
+      schedule={schedule}
+      blocked={blocked || !!error || loading || busy || !!pending}
+      refreshContext={async () => { await Promise.all([load(), refreshPools()]); }}
+    />
   </section>;
 }
 
@@ -396,6 +406,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
       <p className={styles.helper}>Names and clubs shown here reflect the current roster; the saved revision contains entrant IDs.</p>
     </details>
     <PoolSchedule url={`${url}/schedule`} storageKey={`tournament-pool-schedule-pending:${tournamentId}:${categoryId}`}
+      tournamentId={tournamentId} categoryId={categoryId}
       revision={revision} entrants={entrants} blocked={loading || !!error || busy || !!pending || workspaceLoading}
       draftChanged={draftChanged} refreshPools={refreshPools} onPendingChange={setSchedulePending} />
   </div>;

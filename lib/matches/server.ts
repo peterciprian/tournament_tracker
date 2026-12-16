@@ -48,7 +48,7 @@ function configuration() {
   }
 }
 
-export async function callRpc(name: string, args: object): Promise<Response> {
+export async function callRpc(name: string, args: object, needsReviewCode = 409): Promise<Response> {
   const config = configuration();
   if (!config) {
     console.error(JSON.stringify({ event: "match_rpc_unavailable", reason: "missing_or_invalid_configuration" }));
@@ -65,7 +65,7 @@ export async function callRpc(name: string, args: object): Promise<Response> {
     if (!response.ok) throw new Error(`upstream_http_${response.status}`);
     const data: unknown = await response.json();
     if (!isObject(data) || typeof data.status !== "string") throw new Error("invalid_upstream_response");
-    const codes: Record<string, number> = { ok: 200, invalid: 400, not_found: 404, conflict: 409, idempotency_conflict: 409 };
+    const codes: Record<string, number> = { ok: 200, invalid: 400, not_found: 404, conflict: 409, idempotency_conflict: 409, needs_review: needsReviewCode };
     const code = codes[data.status];
     if (!code) throw new Error("invalid_upstream_status");
     return Response.json(data, { status: code, headers });
