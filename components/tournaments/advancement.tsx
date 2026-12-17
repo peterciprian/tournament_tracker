@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { latestRequest, refreshOnVisible } from "../../lib/tournaments/visible-refresh";
 import { postJson, requestJson } from "../timer/api";
 import styles from "./workspace.module.css";
 
@@ -130,6 +131,7 @@ export default function CategoryAdvancement({
   revision,
   schedule,
   blocked,
+  contextIssue,
   refreshContext,
 }: {
   tournamentId: string;
@@ -138,6 +140,7 @@ export default function CategoryAdvancement({
   revision: PoolRevision | null;
   schedule: Schedule | null;
   blocked: boolean;
+  contextIssue: string;
   refreshContext: () => Promise<void>;
 }) {
   const baseUrl = `/api/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/advancement`;
@@ -155,6 +158,8 @@ export default function CategoryAdvancement({
   const busyRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
   const selectionTouchedRef = useRef(false);
+  const loadGate = useRef(latestRequest()).current;
+  const draftInitializedRef = useRef(false);
 
   const savePending = useCallback((next: Pending | null) => {
     pendingRef.current = next;
@@ -176,21 +181,24 @@ export default function CategoryAdvancement({
     setThirdPlace(next.draft?.thirdPlace ?? false);
   }, []);
 
-  const load = useCallback(async (replaceDraft: boolean) => {
+  const load = useCallback(async () => {
+    const isCurrent = loadGate.start();
     setLoading(true);
     setError("");
     try {
       const response = await requestJson(baseUrl);
       const result = response.ok ? readAdvancement(response.data) : null;
       if (!result) throw new Error("Invalid advancement response");
+      if (!isCurrent()) return;
       setData(result);
-      if (replaceDraft && !pendingRef.current) hydrateDrafts(result);
+      if (!draftInitializedRef.current && !pendingRef.current) hydrateDrafts(result);
+      draftInitializedRef.current = true;
     } catch {
-      setError("Could not load qualifier and bracket data. Check your connection and try again.");
+      if (isCurrent()) setError("Could not load qualifier and bracket data. Check your connection and try again.");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [baseUrl, hydrateDrafts]);
+  }, [baseUrl, hydrateDrafts, loadGate]);
 
   useEffect(() => {
     try {
@@ -214,10 +222,20 @@ export default function CategoryAdvancement({
         }
       }
     } catch { /* Retry storage is optional. */ }
-    void load(true);
-  }, [load, storageKey]);
+    void load();
+    return () => loadGate.invalidate();
+  }, [load, loadGate, storageKey]);
+
+  useEffect(() => refreshOnVisible(document, window, () => {
+    void load();
+    void refreshContext();
+  }), [load, refreshContext]);
 
   function applyResult(result: Advancement, item: Pending) {
+    loadGate.invalidate();
+    setLoading(false);
+    setError("");
+    draftInitializedRef.current = true;
     setData(result);
     savePending(null);
     if (item.kind === "selection") {
@@ -254,12 +272,12 @@ export default function CategoryAdvancement({
         setNotice(result?.status === "needs_review"
           ? "The latest pools, schedule, or results need review. Your exact request is preserved; refresh before revising."
           : "Another revision was saved first. Your exact request is preserved while the latest data is refreshed.");
-        await Promise.all([load(false), refreshContext()]);
+        await Promise.all([load(), refreshContext()]);
       } else if ((response.statusCode >= 400 && response.statusCode < 500) ||
           ["invalid", "not_found", "idempotency_conflict"].includes(String(result?.status))) {
         savePending({ ...item, phase: "review" });
         setNotice(`The request was not accepted (${String(result?.status || response.statusCode).replaceAll("_", " ")}). Refresh and review the current versions before making a new request.`);
-        await Promise.all([load(false), refreshContext()]);
+        await Promise.all([load(), refreshContext()]);
       } else {
         setNotice("The outcome is unknown. Retry the exact same operation ID and payload before making further changes.");
       }
@@ -382,14 +400,15 @@ export default function CategoryAdvancement({
   return <section className={styles.advancement} aria-labelledby={`advancement-heading-${categoryId}`}>
     <div className={styles.poolResultsHead}>
       <div><p className={styles.kicker}>NEXT / REVIEW ONLY</p><h3 id={`advancement-heading-${categoryId}`}>Qualifiers &amp; bracket draft</h3></div>
-      <button type="button" className={styles.secondary} disabled={loading || busy || blocked} onClick={() => {
-        void load(false);
+      <button type="button" className={styles.secondary} disabled={loading || busy} onClick={() => {
+        void load();
         void refreshContext();
       }}>Refresh advancement and pool context</button>
     </div>
     <p className={styles.helper}>Choose qualifiers from completed pool results, then place them in an editable bracket draft. Saving does not create matches, advance participants, or decide outcomes.</p>
     {loading && <p className={styles.helper} role="status">Loading advancement revisions…</p>}
-    {error && <div className={styles.alert} role="alert"><p>{error}</p><button type="button" className={styles.secondary} onClick={() => { void load(false); void refreshContext(); }}>Try again</button></div>}
+    {error && <div className={styles.alert} role="alert"><p>{error}</p><button type="button" className={styles.secondary} onClick={() => { void load(); void refreshContext(); }}>Try again</button></div>}
+    {contextIssue && <p className={styles.alert} role="status">Qualifier selection unavailable: {contextIssue} Use “Refresh advancement and pool context” to retry loading.</p>}
     {storageWarning && pending && <p className={styles.alert} role="alert">Retry details could not be saved in this browser. Keep this page open until the request is resolved.</p>}
     {(pending || notice) && <div className={styles.alert}>
       <p role="status" aria-live="polite">{notice || (pending?.phase === "unknown"
@@ -406,7 +425,14 @@ export default function CategoryAdvancement({
     </div>}
     {!revision?.finalized && <p className={styles.alert} role="status">Finalize a pool revision before selecting qualifiers.</p>}
     {revision?.finalized && !schedule && <p className={styles.alert} role="status">No saved pool schedule is available. Schedule pool matches before selecting qualifiers.</p>}
-    {schedule && !resultsComplete && <p className={styles.alert} role="status">Qualifier selection is unavailable until every scheduled pool match has a completed result. No standings or winners are inferred here.</p>}
+    {rosterChanged && <p className={styles.alert} role="status">The saved pools do not match the roster. Refresh the roster and review the pool assignments.</p>}
+    {revision && schedule && eligibility && (schedule.poolRevisionVersion !== revision.version ||
+      eligibility.poolVersion !== revision.version || eligibility.scheduleVersion !== schedule.version ||
+      !eligibility.poolFinalized || !eligibility.scheduleValid) &&
+      <p className={styles.alert} role="status">The pool, schedule, and advancement context do not match. Refresh advancement and pool context; review the finalized pools and schedule if the mismatch remains.</p>}
+    {schedule && schedule.matches.length === 0 && <p className={styles.alert} role="status">The schedule has no pool matches. Review the pools and schedule before selecting qualifiers.</p>}
+    {schedule && schedule.matches.length > 0 && !resultsComplete && <p className={styles.alert} role="status">Qualifier selection requires a completed result for every scheduled pool match and server confirmation. Record missing results or refresh advancement and pool context. No standings or winners are inferred here.</p>}
+    {contextMatches && resultsComplete && !eligibility?.resultFingerprint && <p className={styles.alert} role="status">The results fingerprint is unavailable. Refresh advancement and pool context before saving qualifiers.</p>}
     {(revision && schedule && (rosterChanged || eligibility?.needsReview || eligibility?.selectionStale ||
       eligibility?.draftStale || (data?.selection && data.selection.stale) || (data?.draft && data.draft.stale))) &&
       <p className={styles.alert} role="alert"><strong>Advancement needs review.</strong> The saved pool revision, schedule, results, selection, or bracket draft no longer matches the current context. Refresh the roster and saved revisions before making a new selection.</p>}

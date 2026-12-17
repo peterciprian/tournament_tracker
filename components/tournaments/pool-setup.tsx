@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { generatePools } from "../../lib/tournaments/pools";
+import { latestRequest } from "../../lib/tournaments/visible-refresh";
 import { postJson, requestJson } from "../timer/api";
 import CategoryAdvancement from "./advancement";
 import styles from "./workspace.module.css";
@@ -34,9 +35,9 @@ function scheduleResponse(data: Record<string, unknown>): { schedule: Schedule |
   return { schedule: schedule as Schedule | null, history: data.history as ScheduleHistory[] };
 }
 
-function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, entrants, blocked, draftChanged, refreshPools, onPendingChange }: {
+function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, entrants, blocked, contextIssue, draftChanged, refreshPools, onPendingChange }: {
   url: string; storageKey: string; tournamentId: string; categoryId: string; revision: Revision | null; entrants: Entrant[]; blocked: boolean;
-  draftChanged: boolean; refreshPools: () => Promise<void>; onPendingChange: (pending: boolean) => void;
+  contextIssue: string; draftChanged: boolean; refreshPools: () => Promise<void>; onPendingChange: (pending: boolean) => void;
 }) {
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [history, setHistory] = useState<ScheduleHistory[]>([]);
@@ -48,6 +49,7 @@ function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, ent
   const [notice, setNotice] = useState("");
   const [storageWarning, setStorageWarning] = useState(false);
   const busyRef = useRef(false);
+  const loadGate = useRef(latestRequest()).current;
 
   const savePending = useCallback((item: SchedulePending | null) => {
     setPending(item);
@@ -60,18 +62,23 @@ function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, ent
   }, [onPendingChange, storageKey]);
 
   const load = useCallback(async () => {
+    const isCurrent = loadGate.start();
     setLoading(true);
     setError("");
     try {
       const response = await requestJson(url);
       const result = response.ok ? scheduleResponse(response.data) : null;
       if (!result) throw new Error("Invalid schedule response");
+      if (!isCurrent()) return;
       setSchedule(result.schedule);
       setHistory(result.history);
     } catch {
-      setError("Could not load the schedule. Check your connection and try again.");
-    } finally { setLoading(false); }
-  }, [url]);
+      if (isCurrent()) setError("Could not load the schedule. Check your connection and try again.");
+    } finally { if (isCurrent()) setLoading(false); }
+  }, [loadGate, url]);
+  const refreshContext = useCallback(async () => {
+    await Promise.all([load(), refreshPools()]);
+  }, [load, refreshPools]);
 
   useEffect(() => {
     try {
@@ -90,7 +97,8 @@ function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, ent
       }
     } catch { /* Storage is optional. */ }
     void load();
-  }, [load, onPendingChange, storageKey]);
+    return () => loadGate.invalidate();
+  }, [load, loadGate, onPendingChange, storageKey]);
 
   async function send(item: SchedulePending) {
     if (busyRef.current) return;
@@ -101,6 +109,9 @@ function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, ent
       const response = await requestJson(url, postJson(item.request));
       const result = response.ok ? scheduleResponse(response.data) : null;
       if (result) {
+        loadGate.invalidate();
+        setLoading(false);
+        setError("");
         setSchedule(result.schedule);
         setHistory(result.history);
         savePending(null);
@@ -174,7 +185,8 @@ function PoolSchedule({ url, storageKey, tournamentId, categoryId, revision, ent
       revision={revision}
       schedule={schedule}
       blocked={blocked || !!error || loading || busy || !!pending}
-      refreshContext={async () => { await Promise.all([load(), refreshPools()]); }}
+      contextIssue={contextIssue || (loading ? "Loading the schedule." : error || (busy || pending ? "Resolve the schedule request before selecting qualifiers." : ""))}
+      refreshContext={refreshContext}
     />
   </section>;
 }
@@ -210,6 +222,8 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
   const [schedulePending, setSchedulePending] = useState(false);
   const busyRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
+  const loadGate = useRef(latestRequest()).current;
+  const draftInitializedRef = useRef(false);
   const url = `/api/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/pools`;
   const storageKey = `tournament-pools-pending:${tournamentId}:${categoryId}`;
 
@@ -230,21 +244,24 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
     setPools(r.pools.map((pool) => [...pool]));
   }, []);
 
-  const load = useCallback(async (replaceDraft: boolean) => {
+  const load = useCallback(async () => {
+    const isCurrent = loadGate.start();
     setLoading(true);
     setError("");
     try {
       const response = await requestJson(url);
       const result = response.ok ? readResponse(response.data) : null;
       if (!result) throw new Error("Invalid response");
+      if (!isCurrent()) return;
       setRevision(result.revision);
       setHistory(result.history);
-      if (replaceDraft && !pendingRef.current && result.revision) applyDraft(result.revision);
+      if (!draftInitializedRef.current && !pendingRef.current && result.revision) applyDraft(result.revision);
+      draftInitializedRef.current = true;
     } catch {
-      setError("Could not load pool setup. Check your connection and try again.");
-    } finally { setLoading(false); }
-  }, [applyDraft, url]);
-  const refreshPools = useCallback(() => load(false), [load]);
+      if (isCurrent()) setError("Could not load pool setup. Check your connection and try again.");
+    } finally { if (isCurrent()) setLoading(false); }
+  }, [applyDraft, loadGate, url]);
+  const refreshPools = load;
 
   useEffect(() => {
     try {
@@ -260,8 +277,9 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
         }
       }
     } catch { /* Storage is optional. */ }
-    void load(true);
-  }, [applyDraft, load, storageKey]);
+    void load();
+    return () => loadGate.invalidate();
+  }, [applyDraft, load, loadGate, storageKey]);
 
   async function send(item: Pending) {
     if (busyRef.current) return;
@@ -272,6 +290,10 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
       const response = await requestJson(url, postJson(item.request));
       const result = response.ok ? readResponse(response.data) : null;
       if (result) {
+        loadGate.invalidate();
+        setLoading(false);
+        setError("");
+        draftInitializedRef.current = true;
         setRevision(result.revision);
         setHistory(result.history);
         if (result.revision) applyDraft(result.revision);
@@ -280,7 +302,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
       } else if (response.statusCode === 409) {
         savePending({ ...item, phase: "conflict" });
         setNotice("Another edit was saved first. Your draft is preserved; load the latest version and review before saving again.");
-        await load(false);
+        await load();
       } else if (response.statusCode >= 400 && response.statusCode < 500) {
         savePending({ ...item, phase: "rejected" });
         setNotice("The server did not accept this request. Registrations may have changed; refresh the roster and review your draft before trying again.");
@@ -354,7 +376,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
     </details>}
     {entrants.length === 1 && <p className={styles.helper}>Only one entrant is registered. At least two are needed to save a pool setup; no competition outcome is decided.</p>}
     {loading && <p role="status" className={styles.helper}>Loading pool setup…</p>}
-    {error && <div className={styles.alert} role="alert">{error}<div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => void load(!pendingRef.current)}>Try again</button></div></div>}
+    {error && <div className={styles.alert} role="alert">{error}<div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => void load()}>Try again</button></div></div>}
     {storageWarning && pending && <p className={styles.alert} role="alert">Retry details could not be saved in this browser. Keep this page open until the request is resolved.</p>}
     {(notice || pending) && <div className={styles.alert}><p role="status" aria-live="polite">{notice || (pending?.phase === "unknown" ? "A previous save has an unknown outcome. Retry the same request." : "A previous draft needs your review.")}</p>
       {pending && !busy && <div className={styles.actions}>
@@ -408,6 +430,7 @@ export default function PoolSetup({ tournamentId, categoryId, entrants, refreshW
     <PoolSchedule url={`${url}/schedule`} storageKey={`tournament-pool-schedule-pending:${tournamentId}:${categoryId}`}
       tournamentId={tournamentId} categoryId={categoryId}
       revision={revision} entrants={entrants} blocked={loading || !!error || busy || !!pending || workspaceLoading}
+      contextIssue={loading ? "Loading pool setup." : error || (workspaceLoading ? "Loading the roster." : busy || pending ? "Resolve the pool setup request before selecting qualifiers." : "")}
       draftChanged={draftChanged} refreshPools={refreshPools} onPendingChange={setSchedulePending} />
   </div>;
 }
